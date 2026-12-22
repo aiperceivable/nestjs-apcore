@@ -7,7 +7,7 @@
 ## Dependencies
 
 - `@sinclair/typebox` — `TSchema` type and schema construction
-- `apcore-js` — target schema format
+- `apcore-kit/core` (`apcore-js` re-export) — target schema format
 - Optional peer dependencies (installed by user as needed):
   - `class-validator` + `class-transformer` — for `DtoAdapter`
   - `zod` — for `ZodAdapter`

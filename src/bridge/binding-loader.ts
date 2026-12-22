@@ -1,7 +1,7 @@
 import { Injectable, Inject, Optional } from '@nestjs/common';
 import * as yaml from 'js-yaml';
 import { readFile } from 'node:fs/promises';
-import { createScannedModule } from 'apcore-toolkit';
+import { createScannedModule } from 'apcore-kit/toolkit';
 
 /** Normalize a raw execute result to a plain Record<string, unknown>. */
 function normalizeResult(raw: unknown): Record<string, unknown> {
@@ -45,7 +45,7 @@ export type InstanceProvider = (className: string) => object | undefined;
  * NestJS injectable service that loads YAML binding files and registers
  * modules with the ApcoreRegistryService.
  *
- * Uses apcore-toolkit's {@link createScannedModule} to produce standardised
+ * Uses apcore-kit/toolkit's {@link createScannedModule} to produce standardised
  * intermediates, then converts to FunctionModule via the shared factory.
  */
 @Injectable()

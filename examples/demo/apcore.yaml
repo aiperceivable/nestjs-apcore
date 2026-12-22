@@ -1,5 +1,5 @@
-# apcore configuration — auto-discovered by apcore-js from the working directory.
-# See https://github.com/aiperceivable/apcore-typescript for all options.
+# apcore configuration — loaded by apcore-kit/config (Config.discover()) from the working directory.
+# See https://apcore-kit.apstack.org for all options.
 
 acl:
   root: ./acl.yaml       # Points to the ACL rules file; ACL.discover() loads it automatically.
@@ -11,6 +11,6 @@ sys_modules:
   events:
     enabled: true        # Enables module.toggled events for audit trail
 
-apcore-mcp:
+mcp:
   log_level: INFO
   validate_inputs: true  # Enforce input schemas on every MCP call

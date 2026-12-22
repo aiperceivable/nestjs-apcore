@@ -1,12 +1,12 @@
-import { FunctionModule, DEFAULT_ANNOTATIONS, jsonSchemaToTypeBox } from 'apcore-js';
-import type { ModuleAnnotations, ModuleExample } from 'apcore-js';
-import type { ScannedModule } from 'apcore-toolkit';
+import { FunctionModule, DEFAULT_ANNOTATIONS, jsonSchemaToTypeBox } from 'apcore-kit/core';
+import type { ModuleAnnotations, ModuleExample } from 'apcore-kit/core';
+import type { ScannedModule } from 'apcore-kit/toolkit';
 import type { ApToolAnnotations } from '../types.js';
 
 /**
  * Execute function signature for NestJS-bound modules.
  *
- * Unlike apcore-toolkit's RegistryWriter (which resolves targets via dynamic
+ * Unlike apcore-kit/toolkit's RegistryWriter (which resolves targets via dynamic
  * import), NestJS modules are already instantiated — we receive a pre-bound
  * execute function directly.
  */
@@ -33,7 +33,7 @@ const WIRE_ANNOTATION_KEYS: Record<string, keyof ApToolAnnotations> = {
 /**
  * Convert partial `ApToolAnnotations` (all-optional booleans) to a full
  * `ModuleAnnotations` (required booleans) by spreading over
- * `DEFAULT_ANNOTATIONS` from apcore-js.
+ * `DEFAULT_ANNOTATIONS` from Core.
  *
  * Accepts both the camelCase field spelling and the snake_case wire spelling.
  * Returns `null` when the input is nullish.
@@ -58,9 +58,9 @@ export function toModuleAnnotations(
 
 /**
  * Convert a toolkit ScannedModule + pre-bound execute function into an
- * apcore-js FunctionModule ready for registry registration.
+ * Core FunctionModule ready for registry registration.
  *
- * This is the NestJS counterpart to apcore-toolkit's RegistryWriter._toFunctionModule(),
+ * This is the NestJS counterpart to apcore-kit/toolkit's RegistryWriter._toFunctionModule(),
  * adapted for live service instances rather than dynamic imports.
  */
 export function scannedModuleToFunctionModule(

@@ -1,6 +1,6 @@
 import { Injectable, Inject } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import { serve, asyncServe } from 'apcore-a2a';
+import { serve, asyncServe } from 'apcore-kit/a2a';
 import { ApcoreRegistryService } from '../core/apcore-registry.service.js';
 import { ApcoreExecutorService } from '../core/apcore-executor.service.js';
 import { APCORE_A2A_MODULE_OPTIONS } from '../constants.js';
@@ -9,7 +9,7 @@ import type { ApcoreA2aModuleOptions } from '../types.js';
 /**
  * NestJS service that manages the A2A (Agent-to-Agent) server lifecycle.
  *
- * Wraps `serve()` and `asyncServe()` from `apcore-a2a`, integrating them with
+ * Wraps `serve()` and `asyncServe()` from `apcore-kit/a2a`, integrating them with
  * NestJS lifecycle hooks for automatic startup/shutdown.
  *
  * **Standalone HTTP server** — set `port` in module options. The server starts
@@ -64,7 +64,7 @@ export class ApcoreA2aService implements OnApplicationBootstrap, OnModuleDestroy
   start(): void {
     this._isRunning = true;
 
-    serve(this.executor.raw, {
+    serve(this.resolveBackend('standalone'), {
       name: this.options.name,
       description: this.options.description,
       version: this.options.version,
@@ -73,8 +73,11 @@ export class ApcoreA2aService implements OnApplicationBootstrap, OnModuleDestroy
       port: this.options.port,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       auth: this.options.auth as any,
+      governance: this.options.governance,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       taskStore: this.options.taskStore as any,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      artifactLinks: this.options.artifactLinks as any,
       corsOrigins: this.options.corsOrigins,
       explorer: this.options.explorer,
       explorerPrefix: this.options.explorerPrefix,
@@ -93,21 +96,48 @@ export class ApcoreA2aService implements OnApplicationBootstrap, OnModuleDestroy
   async asyncServe(overrides?: Partial<ApcoreA2aModuleOptions>): Promise<unknown> {
     const opts = { ...this.options, ...overrides };
 
-    return asyncServe(this.executor.raw, {
+    return asyncServe(this.resolveBackend('embedded', opts), {
       name: opts.name,
       description: opts.description,
       version: opts.version,
       url: opts.url,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       auth: opts.auth as any,
+      governance: opts.governance,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       taskStore: opts.taskStore as any,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      artifactLinks: opts.artifactLinks as any,
       corsOrigins: opts.corsOrigins,
       explorer: opts.explorer,
       explorerPrefix: opts.explorerPrefix,
       executionTimeout: opts.executionTimeout,
       metrics: opts.metrics,
     });
+  }
+
+  /**
+   * Pick the backend accepted by apcore-kit/a2a 0.3.
+   *
+   * Embedded and non-loopback serving require the Registry plus explicit
+   * governance (`authorizer` + `auditSink`) and an authenticated transport.
+   * A local standalone server may instead use the prebuilt governed Executor.
+   */
+  private resolveBackend(
+    mode: 'standalone' | 'embedded',
+    opts: ApcoreA2aModuleOptions = this.options,
+  ): unknown {
+    if (opts.governance !== undefined) {
+      return this.registry.raw;
+    }
+    if (mode === 'standalone') {
+      const host = opts.host ?? '127.0.0.1';
+      const local = host === '127.0.0.1' || host === '::1' || host === 'localhost';
+      if (local && opts.auth === undefined) {
+        return this.executor.raw;
+      }
+    }
+    return this.executor.raw;
   }
 
   /** Stop tracking the running state (the underlying HTTP server manages its own lifecycle). */

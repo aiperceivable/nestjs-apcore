@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { Executor } from 'apcore-js';
-import type { Context, PreflightResult } from 'apcore-js';
+import type { Executor } from 'apcore-kit/core';
+import type { Context, PreflightResult } from 'apcore-kit/core';
 
 /**
- * NestJS-injectable wrapper around the upstream apcore-js {@link Executor}.
+ * NestJS-injectable wrapper around the upstream Core {@link Executor}.
  *
  * All mutation-free delegation methods normalise `null` / `undefined` inputs
  * to an empty object (`{}`) so callers never need to worry about nullability.
@@ -16,7 +16,7 @@ export class ApcoreExecutorService {
   // Public API
   // -----------------------------------------------------------------------
 
-  /** Access the underlying apcore-js Executor directly. */
+  /** Access the underlying Core Executor directly. */
   get raw(): Executor {
     return this.executor;
   }

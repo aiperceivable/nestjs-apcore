@@ -4,16 +4,16 @@ import {
   setDocsUrl,
   setVerboseHelp,
   configureManHelp,
-} from 'apcore-cli';
+} from 'apcore-kit/cli';
 import { ApcoreRegistryService } from '../core/apcore-registry.service.js';
 import { APCORE_CLI_MODULE_OPTIONS } from '../constants.js';
 import type { ApcoreCliModuleOptions } from '../types.js';
 
 /**
- * NestJS-injectable service that exposes apcore-cli utilities.
+ * NestJS-injectable service that exposes apcore-kit/cli utilities.
  *
- * Wraps `createCli`, `buildProgramManPage`, and `configureManHelp` from
- * `apcore-cli`, applying module-level defaults (docsUrl, verboseHelp) on
+ * Wraps `createCli` and `configureManHelp` from `apcore-kit/cli`, applying
+ * module-level defaults (docsUrl, verboseHelp) on
  * construction so that injected consumers get a pre-configured CLI builder.
  *
  * @example
@@ -68,7 +68,7 @@ export class ApcoreCliService {
    * Add `--help --man` support to an existing Commander program.
    *
    * When the user runs `<prog> --help --man`, the full man page is written to
-   * stdout. Enabled by `apcore-cli` 0.4.0's `configureManHelp()`.
+   * stdout. Delegates to `configureManHelp()` from `apcore-kit/cli`.
    */
   configureManHelp(
     program: Parameters<typeof configureManHelp>[0],
@@ -93,7 +93,7 @@ export class ApcoreCliService {
   /**
    * Update the docs URL used by man pages and per-command help output.
    *
-   * Delegates to `apcore-cli`'s module-level `setDocsUrl()`.
+   * Delegates to `apcore-kit/cli`'s module-level `setDocsUrl()`.
    */
   setDocsUrl(url: string | null): void {
     setDocsUrl(url);
@@ -103,7 +103,7 @@ export class ApcoreCliService {
    * Toggle verbose help mode.
    *
    * When `true`, `--help` shows all options including built-in apcore options.
-   * Delegates to `apcore-cli`'s module-level `setVerboseHelp()`.
+   * Delegates to `apcore-kit/cli`'s module-level `setVerboseHelp()`.
    */
   setVerboseHelp(verbose: boolean): void {
     setVerboseHelp(verbose);

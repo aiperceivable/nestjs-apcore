@@ -38,7 +38,7 @@ ApToolScanner   DI Bridge ─────┘
 
 `ApcoreModule.forRoot()` is the single entry point. It:
 
-1. Creates `Registry` and `Executor` from `apcore-js`
+1. Creates a governed `Registry` and `Executor` from `apcore-kit/core` (with `apcore-kit/config` ACL authorizer and Core audit sink when configured)
 2. Provides `ApcoreRegistryService` and `ApcoreExecutorService` globally
 3. Includes `ApToolScannerService` automatically (scans on `OnModuleInit`)
 4. Optionally imports `ApcoreMcpModule` when `mcp` config is provided
@@ -47,8 +47,10 @@ ApToolScanner   DI Bridge ─────┘
 // Minimal — tools only, no MCP server
 ApcoreModule.forRoot()
 
-// Full — tools + MCP server
+// Full — tools + MCP server with explicit governance
 ApcoreModule.forRoot({
+  acl,
+  auditSink,
   mcp: { transport: 'streamable-http', port: 8000 },
 })
 ```

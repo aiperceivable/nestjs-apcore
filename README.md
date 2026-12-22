@@ -1,6 +1,6 @@
 # nestjs-apcore
 
-NestJS adapter for the [apcore](https://github.com/aiperceivable/apcore-js) AI-Perceivable module ecosystem. Turn your existing NestJS services into AI-callable [MCP](https://modelcontextprotocol.io/) tools and OpenAI-compatible function definitions — with zero changes to your business logic.
+NestJS adapter for the [APCore](https://apstack.org) AI-Perceivable module ecosystem, built on **apcore-js 0.35** and the unified **apcore-kit 0.3** SDK. Turn your existing NestJS services into AI-callable [MCP](https://modelcontextprotocol.io/) tools and OpenAI-compatible function definitions — with zero changes to your business logic.
 
 ## Features
 
@@ -16,7 +16,7 @@ NestJS adapter for the [apcore](https://github.com/aiperceivable/apcore-js) AI-P
 ## Installation
 
 ```bash
-npm install nestjs-apcore apcore-js apcore-mcp @modelcontextprotocol/sdk js-yaml
+npm install nestjs-apcore apcore-js apcore-kit
 ```
 
 **Peer dependencies** (required):
@@ -25,15 +25,23 @@ npm install nestjs-apcore apcore-js apcore-mcp @modelcontextprotocol/sdk js-yaml
 npm install @nestjs/common @nestjs/core reflect-metadata rxjs
 ```
 
+`nestjs-apcore` follows the APCore Kit 0.3 **Option B** packaging model:
+`apcore-js` and `apcore-kit` are required peers (single-copy Core identity is
+guaranteed through `apcore-kit/core`), while `nestjs-apcore` declares the
+optional Kit peer packages used by its MCP, A2A, CLI, and Toolkit surfaces
+(`@modelcontextprotocol/sdk`, `@modelcontextprotocol/node`,
+`@modelcontextprotocol/server`, `mcp-embedded-ui`, `@a2a-js/sdk`, `express`,
+`jsonwebtoken`, `ajv`, `commander`, `string-width`, `wrap-ansi`, `js-yaml`,
+`@sinclair/typebox`).
+
 **Optional** (for schema adapters):
 
 ```bash
 npm install zod                                # ZodAdapter
 npm install class-validator class-transformer  # DtoAdapter
-npm install @sinclair/typebox                  # TypeBoxAdapter (recommended)
 ```
 
-**Requirements:** Node.js >= 20, NestJS >= 10 (tested with NestJS 11)
+**Requirements:** Node.js >= 20.10 (apcore-kit floor; tests/CI run on Node 22), NestJS >= 10 (tested with NestJS 12)
 
 ## Quick Start
 
@@ -135,9 +143,19 @@ The single entry point. Provides the core `Registry`, `Executor`, and `ApToolSca
 ```typescript
 // Sync — with MCP server
 ApcoreModule.forRoot({
-  extensionsDir?: string | null,
-  acl?: unknown,
-  middleware?: unknown[],
+  extensionsDir?: string | null,   // loaded by ApcoreRegistryService.discover()
+  registry?: Registry | null,      // prebuilt Registry (e.g. createDiscoveryRegistry)
+  acl?: ACL | ACLOptions | null,   // wrapped in ACLAuthorizer (apcore-kit/config)
+  authorizer?: Authorizer | null,  // explicit Core Authorizer (precedence over acl)
+  auditSink?: AuditSink | null,    // fail-closed audit; omitted => audit disabled
+  auditFailurePolicy?: 'fail_closed' | 'fail_open',
+  approvalHandler?: ApprovalHandler | null,
+  outcomeObservers?: OutcomeObserver[], // replaces retired middleware
+  admissionGuards?: AdmissionGuard[],
+  resourceFactories?: ResourceFactory[],
+  unitOfWorkFactory?: UnitOfWorkFactory | null,
+  localZeroConfig?: boolean,       // default: true when no authorizer/acl
+  auditDisabled?: boolean,         // default: true when no auditSink
   mcp?: ApcoreMcpModuleOptions,  // if provided, MCP server starts automatically
 })
 
@@ -173,18 +191,28 @@ ApcoreModule.forRootAsync({
 | `prefix` | `string` | Only expose tools with this ID prefix |
 | `logLevel` | `string` | `'DEBUG' \| 'INFO' \| 'WARNING' \| 'ERROR' \| 'CRITICAL'` |
 | `metricsCollector` | `MetricsExporter \| true` | Enables `/metrics` endpoint; `true` auto-instantiates |
-| `observability` | `ObservabilityFlag` | Full stack: metrics + usage middleware + `/usage` endpoint |
+| `observability` | `ObservabilityFlag` | Full stack: metrics + usage observers + `/usage` endpoint |
 | `outputFormat` | `'json' \| 'csv' \| 'jsonl'` | Built-in result serialisation format |
 | `redactOutput` | `boolean` | Redact sensitive fields from tool output (default: `true`) |
 | `trace` | `boolean` | Attach pipeline trace to tool responses (default: `false`) |
-| `strategy` | `string` | Execution strategy name (e.g. `"standard"`, `"minimal"`) |
-| `approvalHandler` | `unknown` | Custom approval handler for the executor |
-| `approvalStore` | `unknown` | Pluggable approval store; auto-wires `StorageBackedApprovalHandler` |
+| `approvalHandler` | `ApprovalHandler` | Three-method Core ApprovalHandler (configure on `ApcoreModule` for a prebuilt Executor) |
+| `approvalStore` | `ApprovalStore` | Pluggable approval store; auto-wires `StorageBackedApprovalHandler` |
 | `approvalNotify` | `function` | Callback on new approval request (Slack/email fan-out) |
-| `mcpMiddleware` | `unknown[]` | Extra apcore middleware to install on the executor |
-| `mcpAcl` | `unknown` | apcore ACL instance for this MCP server |
+| `outcomeObservers` | `OutcomeObserver[]` | Step 11 OutcomeObservers (forwarded as Kit's `middleware` option) |
+| `governance` | `{ authorizer, auditSink }` | Governed registry backend for authenticated HTTP/SSE serving |
+| `acl` | `unknown` | Kit ACL for a registry-backed MCP server |
+| `async` | `boolean \| object` | Async Task Bridge configuration |
+| `hostConfig` | `boolean` | Opt into Config Bus host configuration |
 | `onStartup` | `() => void` | Callback after server starts |
 | `onShutdown` | `() => void` | Callback before server stops |
+
+> **Governance note:** `strategy`, `middleware`, `mcpMiddleware`, and `mcpAcl`
+> were removed in APCore 0.35/Kit 0.3. A prebuilt Executor owns its authorizer,
+> audit sink, and approval handler — configure them on `ApcoreModule`. For
+> authenticated HTTP/SSE MCP serving, supply `governance` (and an
+> `authenticator`) so the Kit can compile a governed `BoundEntry` from the
+> Registry. Destructive modules require an `ApprovalHandler` by default
+> (`ExecutionPolicy` gates `destructive` unless `gate_destructive: false`).
 
 #### Standalone MCP Module
 
@@ -237,8 +265,8 @@ export class AppModule {}
 | `ApcoreRegistryService` | Register/unregister tools, query the registry — `register()`, `registerMethod()`, `registerService()` are async since 0.6.0 |
 | `ApcoreExecutorService` | Execute tools: `call()`, `stream()`, `validate()` (async since 0.5.0) |
 | `ApcoreMcpService` | MCP server lifecycle: `start()`, `stop()`, `restart()`, `toOpenaiTools()` |
-| `ApcoreCliService` | CLI lifecycle: `run()` — integrates `apcore-cli` with NestJS |
-| `ApcoreA2aService` | A2A server lifecycle: `start()`, `stop()`, `asyncServe()` |
+| `ApcoreCliService` | CLI program/help integration — wraps `createCli()` and `configureManHelp()` from `apcore-kit/cli` |
+| `ApcoreA2aService` | A2A server lifecycle: `start()`, `stop()`, `asyncServe()` (embedded/non-loopback requires `governance` + `auth`) |
 | `ApToolScannerService` | Auto-discovers and registers `@ApTool` decorated methods at startup |
 
 > **Breaking change in 0.5.0:** `ApcoreExecutorService.validate()` now returns `Promise<PreflightResult>` — add `await` at call sites.
@@ -321,6 +349,12 @@ const a2aApp = await a2aService.asyncServe();
 nestApp.use('/a2a', a2aApp);
 ```
 
+`apcore-kit/a2a` 0.3 requires explicit governance (`{ authorizer, auditSink }`)
+and an authenticated transport (`auth`) for embedded `asyncServe()` and
+non-loopback serving. Pass both in `ApcoreModule.forRoot({ a2a: { governance,
+auth } })`; a local loopback standalone server can still serve a prebuilt
+governed Executor without them.
+
 The `A2AClient` is also re-exported for calling remote A2A servers:
 
 ```typescript
@@ -331,7 +365,7 @@ const result = await client.runTask({ skill: 'weather.forecast', input: { city: 
 
 ### CLI Module
 
-Integrate `apcore-cli` with NestJS for a standalone command-line interface:
+Integrate `apcore-kit/cli` with NestJS for a standalone command-line interface:
 
 ```typescript
 ApcoreModule.forRoot({
@@ -346,7 +380,7 @@ ApcoreModule.forRoot({
 
 All utilities are importable directly from `nestjs-apcore`.
 
-**`apcore-mcp`:**
+**`apcore-kit/mcp` (and `apcore-kit/mcp/openai`):**
 - `reportProgress`, `elicit`, `createBridgeContext`, `toOpenaiTools`
 - `JWTAuthenticator`, `getCurrentIdentity`, `identityStorage`, `buildExplorerAuthHook`
 - `MCPServerFactory` (`MCPServer`), `ExecutionRouter`, `AsyncTaskBridge`, `ApprovalBridge`
@@ -355,13 +389,13 @@ All utilities are importable directly from `nestjs-apcore`.
 - `installObservability`, `parseTraceparent`, `buildTraceparent`
 - Constants: `MCP_NAMESPACE`, `MCP_ENV_PREFIX`, `MCP_DEFAULTS`, `MCP_PROGRESS_KEY`, `MCP_ELICIT_KEY`, `REGISTRY_EVENTS`, `APCORE_EVENTS`, `MODULE_ID_PATTERN`, `ErrorCodes`
 
-**`apcore-a2a`:**
+**`apcore-kit/a2a`:**
 - `serveA2A`, `asyncServeA2A`, `A2AClient`, `AgentCardBuilder`, `SkillMapper`, `PartConverter`
 - `A2AServerFactory`, `ApCoreAgentExecutor`
 - `A2AJWTAuthenticator`, `createAuthMiddleware`, `authIdentityStore`, `getAuthIdentity`
 - `A2ASchemaConverter`, `A2AErrorMapper`
 
-**`apcore-cli`:**
+**`apcore-kit/cli`:**
 - `createCli`, `main`, `buildModuleCommand`, `applyToolkitIntegration`
 - `LazyModuleGroup`, `GroupedModuleGroup`, `LazyGroup`, `ApcliGroup`, `ExposureFilter`
 - `ConfigResolver`, `DEFAULTS`, `registerConfigNamespace`
@@ -370,7 +404,7 @@ All utilities are importable directly from `nestjs-apcore`.
 - `setLogLevel`, `getLogLevel`, `resolveRefs`, `schemaToCliOptions`
 - Security: `AuditLogger`, `setAuditLogger`, `getAuditLogger`, `AuthProvider`, `ConfigEncryptor`, `Sandbox`
 
-**`apcore-toolkit`:**
+**`apcore-kit/toolkit`:**
 - `BaseScanner`, `filterModules`, `deduplicateIds`, `inferAnnotationsFromMethod`
 - `createScannedModule`, `cloneModule`, `moduleToDict`, `modulesToDicts`, `annotationsToDict`
 - Schema: `extractInputSchema`, `extractOutputSchema`, `resolveRef`, `resolveSchema`, `deepResolveRefs`, `enrichSchemaDescriptions`
@@ -380,14 +414,34 @@ All utilities are importable directly from `nestjs-apcore`.
 - HTTP utils: `SCANNER_VERB_MAP`, `resolveHttpVerb`, `hasPathParams`, `generateSuggestedAlias`, `extractPathParamNames`, `substitutePathParams`
 - `BindingLoader`, `AIEnhancer`, `DisplayResolver`, `resolveTarget`
 
+### Migrating from 0.7.x (split APCore packages)
+
+- Replace `apcore-toolkit`, `apcore-mcp`, `apcore-cli`, and `apcore-a2a` with
+  `apcore-kit` subpaths: `apcore-kit/toolkit`, `apcore-kit/mcp`,
+  `apcore-kit/mcp/openai`, `apcore-kit/cli`, and `apcore-kit/a2a`.
+- Core imports move from `apcore-js` to `apcore-kit/core` (the re-export shares
+  Core identity); `Config`, `ACL`, `ACLRule`, and `ACLAuthorizer` move to
+  `apcore-kit/config`; `registerSysModules`, metrics, logging, and usage
+  exporters move to `apcore-kit/ops`; runtime helpers move to `apcore-kit/runtime`.
+- `Middleware` / `*Middleware`, `setAcl`, `ExecutionStrategy`, `PipelineEngine`,
+  `buildStrategyFromConfig`, `registerStepType`, and `CallbackApprovalHandler`
+  are removed. Use `Authorizer` (e.g. `ACLAuthorizer`), the three-method
+  `ApprovalHandler`, an `AuditSink`, and typed extensions (`admissionGuards`,
+  `resourceFactories`, `unitOfWorkFactory`, `outcomeObservers`). Retired config
+  keys `middleware`, `mcp.middleware`, `pipeline`, and `mcp.pipeline` fail
+  startup with `CONFIG_INVALID`.
+- `Executor` is always governed. `apcore-kit/a2a` and authenticated
+  `apcore-kit/mcp` network serving require a governed `Registry` with
+  governance (or a BoundEntry), not a bare Executor.
+
 ## Examples
 
 The [`examples/demo/`](./examples/demo) directory contains a full working app with Todo and Weather services:
 
 ```bash
 cd examples/demo
-npm install
-npx tsx src/main.ts
+pnpm install
+pnpm exec tsx src/main.ts
 ```
 
 ## Detailed Documentation

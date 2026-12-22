@@ -1,4 +1,4 @@
-// Re-export upstream types from apcore-js
+// Re-export upstream types from apcore-kit/core
 export type {
   ModuleAnnotations,
   ModuleExample,
@@ -9,7 +9,23 @@ export type {
   PreflightResult,
   PreflightCheckResult,
   ValidationResult,
-} from 'apcore-js';
+} from 'apcore-kit/core';
+import type {
+  ACL,
+  ACLOptions,
+} from 'apcore-kit/config';
+import type {
+  AdmissionGuard,
+  ApprovalHandler,
+  AuditFailurePolicy,
+  AuditSink,
+  Authorizer,
+  Clock,
+  OutcomeObserver,
+  Registry,
+  ResourceFactory,
+  UnitOfWorkFactory,
+} from 'apcore-kit/core';
 
 // ---------------------------------------------------------------------------
 // Annotation / option types for decorators and module configuration
@@ -68,9 +84,43 @@ export interface ApModuleOptions {
 
 /** Options for ApcoreModule.forRoot(). */
 export interface ApcoreModuleOptions {
+  /**
+   * Directory used for explicit file-system module discovery.
+   *
+   * Call `ApcoreRegistryService.discover()` (or provide a prebuilt `registry`
+   * created with `createDiscoveryRegistry`) to load extensions. Core 0.35
+   * removed implicit `Registry.discover()`.
+   */
   extensionsDir?: string | null;
-  acl?: unknown | null;
-  middleware?: unknown[];
+  /** Prebuilt Core Registry. When omitted, a fresh Registry is created. */
+  registry?: Registry | null;
+  /** Kit ACL instance. Wrapped in `ACLAuthorizer` for the governed executor. */
+  acl?: ACL | ACLOptions | null;
+  /** Explicit Core Authorizer. Takes precedence over `acl`. */
+  authorizer?: Authorizer | null;
+  /** Fail-closed audit sink. When omitted, audit is disabled (local mode). */
+  auditSink?: AuditSink | null;
+  /** Audit failure policy. Default: `'fail_closed'` when an auditSink is set. */
+  auditFailurePolicy?: AuditFailurePolicy;
+  /** Snapshot-bound three-method ApprovalHandler. */
+  approvalHandler?: ApprovalHandler | null;
+  /** Monotonic clock implementation. */
+  clock?: Clock | null;
+  /** Step 8 admission guards (e.g. `CircuitBreakerGuard`). */
+  admissionGuards?: readonly AdmissionGuard[];
+  /** Step 9 resource factories. */
+  resourceFactories?: readonly ResourceFactory[];
+  /** Step 9 optional unit-of-work factory. */
+  unitOfWorkFactory?: UnitOfWorkFactory | null;
+  /** Step 11 read-only outcome observers (replaces retired middleware). */
+  outcomeObservers?: readonly OutcomeObserver[];
+  /**
+   * Explicit local zero-config mode. Defaults to `true` when no authorizer or
+   * ACL is configured (mirrors `createApp()`).
+   */
+  localZeroConfig?: boolean;
+  /** Explicitly disable audit writes. Defaults to `true` when no auditSink is set. */
+  auditDisabled?: boolean;
   bindings?: string | null;
   /** Optional MCP server configuration. If provided, ApcoreMcpModule is automatically imported. */
   mcp?: ApcoreMcpModuleOptions;
@@ -123,30 +173,45 @@ export interface ApcoreMcpModuleOptions {
   logLevel?: 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
   onStartup?: () => void | Promise<void>;
   onShutdown?: () => void | Promise<void>;
-  metricsCollector?: import('apcore-mcp').MetricsExporter | boolean;
-  authenticator?: import('apcore-mcp').Authenticator;
+  metricsCollector?: import('apcore-kit/mcp').MetricsExporter | boolean;
+  authenticator?: import('apcore-kit/mcp').Authenticator;
   requireAuth?: boolean;
   exemptPaths?: string[];
   approvalHandler?: unknown;
   outputFormatter?: (result: Record<string, unknown>) => string;
-  /** Enable full observability stack (metrics + usage middleware). */
-  observability?: import('apcore-mcp').ObservabilityFlag;
+  /** Enable full observability stack (metrics + usage observers). */
+  observability?: import('apcore-kit/mcp').ObservabilityFlag;
   /** Built-in output format ("json", "csv", "jsonl"). */
   outputFormat?: 'json' | 'csv' | 'jsonl';
   /** Redact sensitive fields from tool output. Default: true. */
   redactOutput?: boolean;
   /** Enable pipeline trace in tool responses. Default: false. */
   trace?: boolean;
-  /** Execution strategy name. */
-  strategy?: string;
-  /** Additional middleware instances to install on the executor. */
-  mcpMiddleware?: unknown[];
-  /** Optional ACL instance for this MCP server. */
-  mcpAcl?: unknown;
+  /**
+   * Optional Step 11 OutcomeObserver instances forwarded to the MCP server
+   * (`serve()` / `asyncServe()` accept them under the `middleware` option).
+   */
+  outcomeObservers?: unknown[];
+  /**
+   * Governed registry backend configuration. When supplied, the MCP server is
+   * started from the Registry with this authorizer/audit sink (required for
+   * authenticated HTTP/SSE serving). A prebuilt Executor otherwise owns its
+   * governance.
+   */
+  governance?: {
+    authorizer: import('apcore-kit/core').Authorizer;
+    auditSink?: import('apcore-kit/core').AuditSink | null;
+  };
+  /** Kit ACL for a registry-backed MCP server (defaults to Config `mcp.acl`). */
+  acl?: unknown;
   /** Pluggable ApprovalStore for async approval polling. */
   approvalStore?: unknown;
   /** Callback invoked when a new approval is requested. */
   approvalNotify?: (approvalId: string, moduleId: string, args: Record<string, unknown>) => Promise<void>;
+  /** Configure the Async Task Bridge (`true` by default in apcore-kit/mcp). */
+  async?: boolean | { enabled?: boolean; maxConcurrent?: number; maxTasks?: number };
+  /** Opt into Config Bus host configuration for an explicitly supplied backend. */
+  hostConfig?: boolean;
 }
 
 /** Async options for ApcoreMcpModule.forRootAsync(). */
@@ -218,7 +283,19 @@ export interface ApcoreA2aModuleOptions {
   explorer?: boolean;
   /** URL prefix for the explorer. Default: "/explorer". */
   explorerPrefix?: string;
-  /** Execution timeout in milliseconds. Default: 300000 (5 minutes). */
+  /**
+   * Explicit Core governance for A2A serving from the Registry.
+   *
+   * Required by apcore-kit/a2a for embedded (`asyncServe()`) and non-loopback
+   * serving, together with an authenticated transport (`auth`).
+   */
+  governance?: {
+    authorizer: import('apcore-kit/core').Authorizer;
+    auditSink: import('apcore-kit/core').AuditSink;
+  };
+  /** Optional artifact link policy forwarded to apcore-kit/a2a. */
+  artifactLinks?: unknown;
+  /** Execution timeout in seconds. Default: 300 (5 minutes). */
   executionTimeout?: number;
   /** Enable Prometheus /metrics endpoint. Default: false. */
   metrics?: boolean;

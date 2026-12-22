@@ -1,18 +1,18 @@
-import type { Executor, Registry } from 'apcore-js';
+import type { Executor, Registry } from 'apcore-kit/core';
 import { ApcoreRegistryService } from '../../src/core/apcore-registry.service.js';
 import { ApcoreExecutorService } from '../../src/core/apcore-executor.service.js';
 import { ApcoreA2aService } from '../../src/a2a/apcore-a2a.service.js';
 import type { ApcoreA2aModuleOptions } from '../../src/types.js';
 
 // ---------------------------------------------------------------------------
-// Mock apcore-a2a
+// Mock apcore-kit/a2a
 // ---------------------------------------------------------------------------
-vi.mock('apcore-a2a', () => ({
+vi.mock('apcore-kit/a2a', () => ({
   serve: vi.fn(),
   asyncServe: vi.fn().mockResolvedValue({ use: vi.fn(), listen: vi.fn() }),
 }));
 
-import { serve, asyncServe } from 'apcore-a2a';
+import { serve, asyncServe } from 'apcore-kit/a2a';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -26,7 +26,6 @@ function createMockRegistryService(): ApcoreRegistryService {
     has: vi.fn(),
     getDefinition: vi.fn(),
     on: vi.fn(),
-    discover: vi.fn(),
     count: 3,
   } as unknown as Registry;
 
@@ -131,6 +130,22 @@ describe('ApcoreA2aService', () => {
       expect(asyncServe).toHaveBeenCalledWith(
         executor.raw,
         expect.objectContaining({ name: 'Test Agent', url: 'http://override:9000' }),
+      );
+    });
+
+    it('uses the registry backend when explicit governance is configured', async () => {
+      const governance = {
+        authorizer: { authorize: vi.fn(), checkVisibility: vi.fn() },
+        auditSink: { record: vi.fn() },
+      };
+      const auth = { authenticate: vi.fn() };
+      const opts: ApcoreA2aModuleOptions = { name: 'Governed Agent', governance, auth };
+      const svc = new ApcoreA2aService(registry, executor, opts);
+      await svc.asyncServe();
+
+      expect(asyncServe).toHaveBeenCalledWith(
+        registry.raw,
+        expect.objectContaining({ name: 'Governed Agent', governance }),
       );
     });
   });

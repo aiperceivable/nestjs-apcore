@@ -5,6 +5,83 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-21
+
+Breaking migration to the unified APCore SDK: **apcore-js 0.35.0 + apcore-kit 0.3.0**.
+All 467 tests pass.
+
+### Changed
+
+- **Dependencies** — replaced the retired split packages (`apcore-toolkit`,
+  `apcore-mcp`, `apcore-cli`, `apcore-a2a`) with `apcore-kit ^0.3.0` and raised
+  the Core floor to `apcore-js ^0.35.0`. Both are required `peerDependencies`
+  and installed as dev dependencies. Declared the Kit 0.3 Option B optional
+  peers actually used by imported subpaths: `js-yaml ^4.3.3`,
+  `@modelcontextprotocol/sdk 1.32.2`, `@modelcontextprotocol/node 2.1.2`,
+  `@modelcontextprotocol/server 2.4.0`, `mcp-embedded-ui ^0.5.2`,
+  `@a2a-js/sdk ^1.3.0`, `express ^5.3.0`, `jsonwebtoken ^9.0.3`,
+  `ajv ^8.20.0`, `commander ^12.1.0`, `string-width ^7.2.0`,
+  `wrap-ansi ^9.0.2`, and `@sinclair/typebox ^0.34.52`.
+- **Third-party framework upgrades** — `@nestjs/common`, `@nestjs/core`,
+  `@nestjs/platform-express`, and `@nestjs/testing` to `12.7.3` (no NestJS 12
+  code changes were required); `rxjs ^7.8.2`, `reflect-metadata ^0.2.2`,
+  `typescript ^7.1.2`, `vitest` / `@vitest/coverage-v8 ^5.1.2`, `zod ^4.6.7`,
+  `@types/node ^26.6.12`, `@sinclair/typebox ^0.34.52`, `apdev-js ^0.2.8`. TypeScript 7 required removing the deprecated
+  `baseUrl` tsconfig option; Vitest 8/oxc is configured with legacy decorators
+  (`vitest.config.ts`).
+- **Imports** — `apcore-js` imports use `apcore-kit/core`;
+  `apcore-toolkit` → `apcore-kit/toolkit`; `apcore-mcp` → `apcore-kit/mcp`
+  (with `toOpenaiTools`/`OpenAIConverter` on the independently gated
+  `apcore-kit/mcp/openai` subpath); `apcore-cli` → `apcore-kit/cli`;
+  `apcore-a2a` → `apcore-kit/a2a`.
+- **Governance wiring** — `ApcoreModuleOptions` now accepts `authorizer`, `acl`
+  (wrapped in `ACLAuthorizer`), `auditSink`, `auditFailurePolicy`,
+  `approvalHandler`, `clock`, `admissionGuards`, `resourceFactories`,
+  `unitOfWorkFactory`, `outcomeObservers`, `localZeroConfig`, `auditDisabled`,
+  and a prebuilt `registry`. `Executor` is always in Governed Assembly Mode.
+  Zero-option `ApcoreModule.forRoot()` mirrors `createApp()` local defaults
+  (local zero-config + audit disabled) so existing simple setups keep working.
+- **MCP/A2A** — `ApcoreMcpModuleOptions` replaces `mcpMiddleware` with
+  `outcomeObservers` (forwarded as Kit's Step 11 `middleware` option) and adds
+  `governance`, `acl`, `async`, and `hostConfig`; `ApcoreA2aModuleOptions` adds
+  `governance` and `artifactLinks`. When explicit `governance` is supplied the
+  services pass the Registry backend so Kit can compile a governed BoundEntry;
+  otherwise the prebuilt Executor is used. Authenticated HTTP/SSE MCP and
+  embedded/non-loopback A2A serving require that governance + `auth`.
+- **Registry discovery** — Core `Registry.discover()` was removed.
+  `ApcoreRegistryService.discover()` now performs explicit bounded discovery
+  with `apcore-kit/toolkit`'s `scanExtensions()` for `extensionsDir`.
+- **Docs/CI** — README, feature docs, examples, and CI (Node 22, frozen
+  lockfile, typecheck) updated. Root `package-lock.json` and example npm
+  lockfile removed in favor of pnpm lockfiles; `pnpm-workspace.yaml`
+  allowlist updated for the new packages.
+
+### Removed
+
+- Re-exports and options for retired APCore 0.35/Kit 0.3 symbols:
+  `Middleware`, `*Middleware`, `setAcl`, `ExecutionStrategy`, `PipelineEngine`,
+  `buildStrategyFromConfig`, `registerStepType`, and `CallbackApprovalHandler`.
+  `ApcoreModuleOptions.middleware`, `ApcoreMcpModuleOptions.strategy`,
+  `mcpMiddleware`, and `mcpAcl` were removed; passing `middleware` throws an
+  explicit migration error.
+- Retired Node-only `apcore-js` passthrough subpaths (`/full`, `/config`,
+  `/discovery`, `/sys-modules`, `/events`, `/compiler`, `/observability`).
+  `Config`/`ACL`/`ACLRule` now come from `apcore-kit/config`, ops helpers from
+  `apcore-kit/ops`, and runtime helpers from `apcore-kit/runtime`.
+
+### Migration Notes
+
+- **Destructive tools now require approval** under the fixed governed pipeline
+  (`ExecutionPolicy.gate_destructive` defaults to `true`). Supply an
+  `ApprovalHandler` on `ApcoreModule` (e.g. `new InMemoryApprovalHandler('approved')`
+  for local demos/tests) or declare `gate_destructive: false` in policy. The
+  ACL demo and examples/demo wire `InMemoryApprovalHandler('approved')`.
+- **ACL** — pass a Kit `ACL` (from `apcore-kit/config`) as `acl`; it is wrapped
+  in `ACLAuthorizer` for two-phase authorization. `ACLDeniedError` remains in
+  Core (`apcore-kit/core`).
+- **Toolkit compiler peer** — `apcore-kit/toolkit`'s `inferModuleSchemas` uses
+  the optional `typescript` peer; installed as a dev dependency for builds.
+
 ## [0.7.4] - 2026-11-20
 
 ### Added

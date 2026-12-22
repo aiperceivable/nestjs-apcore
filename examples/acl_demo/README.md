@@ -17,8 +17,12 @@ framework integrations.
 ## How it works
 
 1. [`app.module.ts`](./app.module.ts) loads [`acl.yaml`](./acl.yaml) via
-   `ACL.load(path)` and passes it to `ApcoreModule.forRoot({ acl })`, so the
-   Executor enforces it on every module call.
+   `ACL.load(path)` and passes it to `ApcoreModule.forRoot({ acl })`, where it is
+   wrapped in `ACLAuthorizer` for the governed Executor. Because
+   `orders.delete` is marked `destructive`, the demo also wires an
+   `InMemoryApprovalHandler('approved')` — APCore 0.35 gates destructive
+   modules behind approval. A production host must supply a real approval
+   channel instead of auto-approving.
 2. [`orders.service.ts`](./orders.service.ts) exposes `orders.delete` /
    `orders.list` as apcore modules via `@ApModule` + `@ApTool`.
 3. [`orders.controller.ts`](./orders.controller.ts) builds an apcore `Context`

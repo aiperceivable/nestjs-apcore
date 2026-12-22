@@ -1,25 +1,29 @@
-import type { Executor, Registry } from 'apcore-js';
+import type { Executor, Registry } from 'apcore-kit/core';
 import { ApcoreRegistryService } from '../../src/core/apcore-registry.service.js';
 import { ApcoreExecutorService } from '../../src/core/apcore-executor.service.js';
 import { ApcoreMcpService } from '../../src/mcp/apcore-mcp.service.js';
 import type { ApcoreMcpModuleOptions } from '../../src/types.js';
 
 // ---------------------------------------------------------------------------
-// Mock apcore-mcp
+// Mock apcore-kit/mcp and apcore-kit/mcp/openai
 // ---------------------------------------------------------------------------
-vi.mock('apcore-mcp', () => ({
+vi.mock('apcore-kit/mcp', () => ({
   serve: vi.fn().mockResolvedValue(undefined),
   asyncServe: vi.fn().mockResolvedValue({
     handler: vi.fn(),
     close: vi.fn().mockResolvedValue(undefined),
   }),
+}));
+
+vi.mock('apcore-kit/mcp/openai', () => ({
   toOpenaiTools: vi.fn().mockReturnValue([
     { type: 'function', function: { name: 'test_tool' } },
   ]),
 }));
 
 // Import after mocking so we get the mocked versions
-import { serve, toOpenaiTools } from 'apcore-mcp';
+import { serve } from 'apcore-kit/mcp';
+import { toOpenaiTools } from 'apcore-kit/mcp/openai';
 
 // ---------------------------------------------------------------------------
 // Helpers: create mock registry and executor services
@@ -34,7 +38,6 @@ function createMockRegistryService(): ApcoreRegistryService {
     has: vi.fn(),
     getDefinition: vi.fn(),
     on: vi.fn(),
-    discover: vi.fn(),
     count: 3,
   } as unknown as Registry;
 
@@ -107,7 +110,7 @@ describe('ApcoreMcpService', () => {
       expect(service.isRunning).toBe(true);
     });
 
-    it('calls serve() from apcore-mcp with executor.raw and options', async () => {
+    it('calls serve() from apcore-kit/mcp with executor.raw and options', async () => {
       options.transport = 'stdio';
       options.name = 'test-server';
       service = new ApcoreMcpService(registry, executor, options);
@@ -197,7 +200,7 @@ describe('ApcoreMcpService', () => {
       const approvalStore = { get: vi.fn(), put: vi.fn() };
       const approvalNotify = vi.fn();
       const outputFormatter = vi.fn();
-      const middleware = [{ priority: 1 }];
+      const outcomeObservers = [{ observe: vi.fn() }];
       const acl = { check: vi.fn() };
 
       const opts: ApcoreMcpModuleOptions = {
@@ -206,31 +209,48 @@ describe('ApcoreMcpService', () => {
         outputFormat: 'json',
         redactOutput: false,
         trace: true,
-        strategy: 'standard',
         approvalHandler,
         approvalStore,
         approvalNotify,
         outputFormatter,
-        mcpMiddleware: middleware,
-        mcpAcl: acl,
+        outcomeObservers,
+        acl,
       };
       service = new ApcoreMcpService(registry, executor, opts);
 
       await service.start();
 
-      expect(serve).toHaveBeenCalledWith(executor.raw, {
+      expect(serve).toHaveBeenCalledWith(registry.raw, {
         transport: 'streamable-http',
         observability: true,
         outputFormat: 'json',
         redactOutput: false,
         trace: true,
-        strategy: 'standard',
         approvalHandler,
         approvalStore,
         approvalNotify,
         outputFormatter,
-        middleware,
+        middleware: outcomeObservers,
         acl,
+      });
+    });
+
+    it('uses the registry backend when governance is configured', async () => {
+      const governance = {
+        authorizer: { authorize: vi.fn(), checkVisibility: vi.fn() },
+        auditSink: { record: vi.fn() },
+      };
+      const opts: ApcoreMcpModuleOptions = {
+        transport: 'streamable-http',
+        governance,
+      };
+      service = new ApcoreMcpService(registry, executor, opts);
+
+      await service.start();
+
+      expect(serve).toHaveBeenCalledWith(registry.raw, {
+        transport: 'streamable-http',
+        governance,
       });
     });
 
@@ -297,7 +317,7 @@ describe('ApcoreMcpService', () => {
   // toOpenaiTools()
   // -------------------------------------------------------------------------
   describe('toOpenaiTools()', () => {
-    it('delegates to apcore-mcp toOpenaiTools()', () => {
+    it('delegates to apcore-kit/mcp/openai toOpenaiTools()', () => {
       const result = service.toOpenaiTools();
 
       expect(toOpenaiTools).toHaveBeenCalledWith(executor.raw, undefined);
@@ -373,7 +393,7 @@ describe('ApcoreMcpService', () => {
     });
 
     it('forwards module-level options to asyncServe()', async () => {
-      const { asyncServe: mockAsyncServe } = await import('apcore-mcp');
+      const { asyncServe: mockAsyncServe } = await import('apcore-kit/mcp');
       const opts: ApcoreMcpModuleOptions = {
         name: 'test',
         version: '1.0.0',
@@ -395,13 +415,11 @@ describe('ApcoreMcpService', () => {
       );
     });
 
-    it('forwards renamed middleware and ACL options to asyncServe()', async () => {
-      const { asyncServe: mockAsyncServe } = await import('apcore-mcp');
-      const middleware = [{ priority: 1 }];
-      const acl = { check: vi.fn() };
+    it('forwards outcomeObservers as the Step 11 middleware option to asyncServe()', async () => {
+      const { asyncServe: mockAsyncServe } = await import('apcore-kit/mcp');
+      const outcomeObservers = [{ observe: vi.fn() }];
       const opts: ApcoreMcpModuleOptions = {
-        mcpMiddleware: middleware,
-        mcpAcl: acl,
+        outcomeObservers,
       };
       const svc = new ApcoreMcpService(registry, executor, opts);
 
@@ -409,12 +427,12 @@ describe('ApcoreMcpService', () => {
 
       expect(mockAsyncServe).toHaveBeenCalledWith(
         executor.raw,
-        expect.objectContaining({ middleware, acl }),
+        expect.objectContaining({ middleware: outcomeObservers }),
       );
     });
 
     it('forwards per-call explorer options', async () => {
-      const { asyncServe: mockAsyncServe } = await import('apcore-mcp');
+      const { asyncServe: mockAsyncServe } = await import('apcore-kit/mcp');
 
       await service.asyncServe({
         explorer: true,

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Type } from '@sinclair/typebox';
 import { ApModule, ApTool, getCurrentIdentity } from 'nestjs-apcore';
 
-interface Todo {
+export interface Todo {
   id: number;
   title: string;
   done: boolean;

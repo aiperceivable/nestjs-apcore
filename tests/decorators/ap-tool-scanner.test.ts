@@ -10,7 +10,7 @@ import { ApToolScannerService } from '../../src/decorators/ap-tool-scanner.servi
 import { ApcoreRegistryService } from '../../src/core/apcore-registry.service.js';
 
 // ---------------------------------------------------------------------------
-// Mock apcore-js so no real Registry is needed.
+// Mock apcore-kit/core so no real Registry is needed.
 // ---------------------------------------------------------------------------
 const { mockRegistry, MockRegistry } = vi.hoisted(() => {
   const _mockRegistry = {
@@ -21,7 +21,6 @@ const { mockRegistry, MockRegistry } = vi.hoisted(() => {
     list: vi.fn().mockReturnValue([]),
     getDefinition: vi.fn(),
     on: vi.fn(),
-    discover: vi.fn().mockResolvedValue(0),
     count: 0,
     moduleIds: [],
   };
@@ -29,35 +28,26 @@ const { mockRegistry, MockRegistry } = vi.hoisted(() => {
   return { mockRegistry: _mockRegistry, MockRegistry: _MockRegistry };
 });
 
-vi.mock('apcore-js', () => ({
-  Registry: MockRegistry,
-  Executor: vi.fn(),
-  FunctionModule: vi.fn(function (opts: Record<string, unknown>) { return {
-    moduleId: opts.moduleId,
-    description: opts.description,
-    inputSchema: opts.inputSchema,
-    outputSchema: opts.outputSchema,
-    tags: opts.tags,
-    annotations: opts.annotations,
-    documentation: opts.documentation,
-    examples: opts.examples,
-    execute: opts.execute,
-  }; }),
-  normalizeResult: (v: unknown) => {
-    if (v == null) return {};
-    if (typeof v === 'object' && !Array.isArray(v)) return v;
-    return { result: v };
-  },
-  jsonSchemaToTypeBox: (schema: unknown) => schema,
-  DEFAULT_ANNOTATIONS: {
-    readonly: false,
-    destructive: false,
-    idempotent: false,
-    requiresApproval: false,
-    openWorld: true,
-    streaming: false,
-  },
-}));
+vi.mock('apcore-kit/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('apcore-kit/core')>();
+  return {
+    ...actual,
+    Registry: MockRegistry,
+    Executor: vi.fn(),
+    FunctionModule: vi.fn(function (opts: Record<string, unknown>) { return {
+      moduleId: opts.moduleId,
+      description: opts.description,
+      inputSchema: opts.inputSchema,
+      outputSchema: opts.outputSchema,
+      tags: opts.tags,
+      annotations: opts.annotations,
+      documentation: opts.documentation,
+      examples: opts.examples,
+      execute: opts.execute,
+    }; }),
+    jsonSchemaToTypeBox: (schema: unknown) => schema,
+  };
+});
 
 function createMockRegistryService() {
   return new ApcoreRegistryService(mockRegistry as any);

@@ -2,15 +2,17 @@
 
 ## Overview
 
-`ApcoreModule` integrates the `apcore-js` and `apcore-mcp` libraries into the NestJS lifecycle. It provides the core `Registry` and `Executor` as global singletons, auto-discovers `@ApTool` decorated methods via `ApToolScannerService`, and optionally starts the MCP server when `mcp` config is provided.
+`ApcoreModule` integrates the `apcore-kit/core` and `apcore-kit/mcp` layers of the unified APCore Kit into the NestJS lifecycle. It provides the core `Registry` and governed `Executor` as global singletons, auto-discovers `@ApTool` decorated methods via `ApToolScannerService`, and optionally starts the MCP server when `mcp` config is provided.
 
-The MCP server runs as a **standalone HTTP server** on its own port (separate from the NestJS REST server), managed by `apcore-mcp`'s `serve()` function.
+The MCP server runs as a **standalone HTTP server** on its own port (separate from the NestJS REST server), managed by `apcore-kit/mcp`'s `serve()` function.
 
 ## Dependencies
 
-- `apcore-js` — `Registry`, `Executor`, `FunctionModule`
-- `apcore-mcp` — `serve()`, `toOpenaiTools()`, `Authenticator`, `JWTAuthenticator`
-- `@modelcontextprotocol/sdk` — MCP protocol (transitive via `apcore-mcp`)
+- `apcore-kit/core` — `Registry`, `Executor`, `FunctionModule`
+- `apcore-kit/config` — `ACL`, `ACLAuthorizer`
+- `apcore-kit/mcp` — `serve()`, `asyncServe()`, `Authenticator`, `JWTAuthenticator`
+- `apcore-kit/mcp/openai` — `toOpenaiTools()`, `OpenAIConverter`
+- `@modelcontextprotocol/sdk`, `@modelcontextprotocol/node`, `@modelcontextprotocol/server`, `mcp-embedded-ui` — MCP protocol/transport Option B peers declared by nestjs-apcore
 
 ## ApcoreModule
 
@@ -22,9 +24,16 @@ When `mcp` config is provided, `ApcoreMcpModule` is automatically imported — n
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `extensionsDir` | `string \| null` | `null` | Directory for file-system module discovery via `registry.discover()`. |
-| `acl` | `unknown \| null` | `null` | ACL configuration passed to apcore-js Registry. |
-| `middleware` | `unknown[]` | `[]` | apcore middleware pipeline configuration. |
+| `extensionsDir` | `string \| null` | `null` | Directory for explicit discovery via `ApcoreRegistryService.discover()`. |
+| `registry` | `Registry \| null` | `null` | Prebuilt Core Registry (e.g. `createDiscoveryRegistry`). |
+| `acl` | `ACL \| ACLOptions \| null` | `null` | Kit ACL wrapped in `ACLAuthorizer` for the governed Executor. |
+| `authorizer` | `Authorizer \| null` | `null` | Explicit Core Authorizer (takes precedence over `acl`). |
+| `auditSink` | `AuditSink \| null` | `null` | Fail-closed audit sink; omitted disables audit (local mode). |
+| `auditFailurePolicy` | `'fail_closed' \| 'fail_open'` | `'fail_closed'` | Audit failure policy. |
+| `approvalHandler` | `ApprovalHandler \| null` | `null` | Three-method Core ApprovalHandler. |
+| `outcomeObservers` | `OutcomeObserver[]` | `[]` | Step 11 observers (replaces retired middleware). |
+| `admissionGuards` / `resourceFactories` / `unitOfWorkFactory` | typed extensions | — | Typed governed-pipeline extensions. |
+| `localZeroConfig` / `auditDisabled` | `boolean` | auto | Default to local mode when no authorizer/auditSink is configured. |
 | `bindings` | `string \| null` | `null` | Path for YAML binding file. |
 | `mcp` | `ApcoreMcpModuleOptions` | — | MCP server config. If provided, `ApcoreMcpModule` is auto-imported. |
 | `schema.adapters` | `string[]` | all | Limit which schema adapters are active. |
@@ -88,7 +97,7 @@ export class AppModule {}
 | `onStartup` | `() => void \| Promise<void>` | — | Callback after server starts. |
 | `onShutdown` | `() => void \| Promise<void>` | — | Callback before server stops. |
 | `metricsCollector` | `MetricsExporter \| true` | — | Enables `/metrics` Prometheus endpoint; `true` auto-instantiates. |
-| `observability` | `ObservabilityFlag` | — | Full stack: metrics + usage middleware + `/usage` endpoint. |
+| `observability` | `ObservabilityFlag` | — | Full stack: metrics + usage observers + `/usage` endpoint. |
 | `authenticator` | `Authenticator` | — | JWT or custom auth strategy. |
 | `requireAuth` | `boolean` | `true` | Reject unauthenticated requests. |
 | `exemptPaths` | `string[]` | `['/health', '/metrics']` | Paths that bypass authentication. |
@@ -99,9 +108,11 @@ export class AppModule {}
 | `outputFormat` | `'json' \| 'csv' \| 'jsonl'` | — | Built-in result serialisation format. |
 | `redactOutput` | `boolean` | `true` | Redact sensitive fields from tool output. |
 | `trace` | `boolean` | `false` | Attach pipeline trace to tool responses. |
-| `strategy` | `string` | — | Execution strategy name (e.g. `"standard"`, `"minimal"`). |
-| `mcpMiddleware` | `unknown[]` | — | Extra apcore middleware to install on the MCP executor. |
-| `mcpAcl` | `unknown` | — | apcore ACL instance for this MCP server. |
+| `outcomeObservers` | `unknown[]` | — | Step 11 OutcomeObservers forwarded as Kit's `middleware` option. |
+| `governance` | `{ authorizer, auditSink }` | — | Governed registry backend for authenticated HTTP/SSE serving. |
+| `acl` | `unknown` | — | Kit ACL for a registry-backed MCP server. |
+| `async` | `boolean \| object` | `true` | Async Task Bridge configuration. |
+| `hostConfig` | `boolean` | — | Opt into Config Bus host configuration. |
 
 **Registration:**
 
@@ -114,7 +125,7 @@ ApcoreMcpModule.forRootAsync({ imports, useFactory, inject })
 
 ### ApcoreRegistryService
 
-Wraps `apcore-js` `Registry` as a NestJS injectable. All core methods delegate to the underlying registry.
+Wraps the `apcore-kit/core` `Registry` as a NestJS injectable. All core methods delegate to the underlying registry.
 
 ```typescript
 register(moduleId: string, module: unknown): void
@@ -124,24 +135,24 @@ has(moduleId: string): boolean
 list(options?: { tags?: string[]; prefix?: string }): string[]
 getDefinition(moduleId: string): ModuleDescriptor | null
 on(event: string, callback: (moduleId: string, module: unknown) => void): void
-discover(): Promise<number>          // requires extensionsDir
+discover(): Promise<number>          // explicit scanExtensions() load for extensionsDir
 
 // NestJS convenience methods (see di-bridge.md)
-registerMethod(options: RegisterMethodOptions): string
-registerService(options: RegisterServiceOptions): string[]
+registerMethod(options: RegisterMethodOptions): Promise<string>
+registerService(options: RegisterServiceOptions): Promise<string[]>
 
 get count(): number                  // property
-get raw(): Registry                  // access underlying apcore-js Registry
+get raw(): Registry                  // access underlying Core Registry
 ```
 
 ### ApcoreExecutorService
 
-Wraps `apcore-js` `Executor` as a NestJS injectable. Normalises `null`/`undefined` inputs to `{}`.
+Wraps the governed `apcore-kit/core` `Executor` as a NestJS injectable. Normalises `null`/`undefined` inputs to `{}`.
 
 ```typescript
 call(moduleId: string, inputs?: Record<string, unknown> | null, context?: Context | null): Promise<Record<string, unknown>>
 stream(moduleId: string, inputs?: Record<string, unknown> | null, context?: Context | null): AsyncGenerator<Record<string, unknown>>
-validate(moduleId: string, inputs: Record<string, unknown>): ValidationResult
+validate(moduleId: string, inputs: Record<string, unknown>): Promise<PreflightResult>
 get raw(): Executor
 ```
 
@@ -155,7 +166,7 @@ get toolCount(): number              // number of tools (filtered by tags/prefix
 start(): Promise<void>
 stop(): Promise<void>
 restart(): Promise<void>
-toOpenaiTools(options?: { embedAnnotations?: boolean; strict?: boolean; tags?: string[]; prefix?: string }): OpenAIToolDef[]
+toOpenaiTools(options?: ToOpenaiToolsOptions): OpenAIToolDef[]
 ```
 
 ## Behavior
@@ -163,16 +174,18 @@ toOpenaiTools(options?: { embedAnnotations?: boolean; strict?: boolean; tags?: s
 ### Startup Sequence
 
 1. `ApcoreModule` initialises:
-   - Creates `Registry` and `Executor` from `apcore-js`
-   - If `extensionsDir` is set, runs `registry.discover()`
+   - Creates (or uses the supplied) `Registry` and a governed `Executor` from `apcore-kit/core`
+   - Wraps any Kit `ACL` in `ACLAuthorizer`; wires audit/approval options
    - Provides `ApcoreRegistryService`, `ApcoreExecutorService`, and `ApToolScannerService` globally
+   - Call `registry.discover()` explicitly if `extensionsDir` is configured
 
 2. `ApToolScannerService.onModuleInit()` fires:
    - Scans all providers via `ModulesContainer`
    - Registers all `@ApTool` decorated methods as `FunctionModule` instances
 
 3. `ApcoreMcpService.onApplicationBootstrap()` fires (after all `onModuleInit` hooks):
-   - Calls `serve(executor.raw, options)` from `apcore-mcp`
+   - Calls `serve(backend, options)` from `apcore-kit/mcp`
+   - Uses the prebuilt Executor by default, or the Registry when `governance`/`acl` is configured
    - `serve()` starts its own standalone HTTP server on the configured port
    - This server is **separate** from NestJS's HTTP server
 
@@ -183,7 +196,7 @@ toOpenaiTools(options?: { embedAnnotations?: boolean; strict?: boolean; tags?: s
 ```
 NestJS app (port 3000)          MCP server (port 8000)
 ───────────────────────         ──────────────────────
-@Controller routes               serve() from apcore-mcp
+@Controller routes               serve() from apcore-kit/mcp
 Middleware / Guards              /mcp  (Streamable HTTP)
 REST clients                     /health, /metrics
                                  /explorer/ (UI)
@@ -195,6 +208,9 @@ Both share the same Registry/Executor instances
 
 ### Authentication
 
+For authenticated HTTP/SSE MCP serving, configure `governance` (authorizer +
+real audit sink) and an `authenticator`; a prebuilt Executor cannot be served
+over authenticated network transports without a governed Registry/BoundEntry.
 When `authenticator` is set:
 - All MCP requests require a valid Bearer token
 - `JWTAuthenticator` and `getCurrentIdentity()` are re-exported from `nestjs-apcore`
@@ -203,9 +219,12 @@ When `authenticator` is set:
 
 ```typescript
 ApcoreModule.forRoot({
+  acl,
+  auditSink: new InMemoryAuditSink(),
   mcp: {
     transport: 'streamable-http',
     port: 8000,
+    governance: { authorizer: new ACLAuthorizer(acl), auditSink: new InMemoryAuditSink() },
     authenticator: process.env.JWT_SECRET
       ? new JWTAuthenticator({ secret: process.env.JWT_SECRET })
       : undefined,
@@ -213,11 +232,15 @@ ApcoreModule.forRoot({
 })
 ```
 
+`strategy`, `mcpMiddleware`, and `mcpAcl` no longer exist. Use
+`outcomeObservers` for telemetry, and configure ACL/approval/audit on the
+governed Executor (or via `governance` for registry-backed network serving).
+
 ### Shutdown Sequence
 
 1. NestJS `onModuleDestroy` fires
 2. `ApcoreMcpService.stop()` sets `_isRunning = false`
-3. `apcore-mcp`'s server closes gracefully
+3. `apcore-kit/mcp`'s server closes gracefully
 
 ## Usage Examples
 
@@ -305,7 +328,7 @@ export class AdminService {
 |---|---|
 | `ApcoreModule` not imported | NestJS DI error — `ApcoreRegistryService` not found |
 | Transport start fails (port in use) | `serve()` throws, prevents app startup |
-| Tool execution error | Handled by `apcore-mcp`'s `ErrorMapper`, returned as MCP error response |
+| Tool execution error | Handled by `apcore-kit/mcp`'s `ErrorMapper`, returned as MCP error response |
 | Unauthenticated request (when auth enabled) | `401` with `WWW-Authenticate: Bearer` |
 
 ## Out of Scope

@@ -5,6 +5,12 @@ import { resolve } from 'node:path';
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
+  oxc: {
+    decorator: {
+      legacy: true,
+      emitDecoratorMetadata: true,
+    },
+  },
   resolve: {
     alias: {
       'nestjs-apcore': resolve(__dirname, 'src/index.ts'),

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SchemaValidator, jsonSchemaToTypeBox } from 'apcore-js';
+import { SchemaValidator, jsonSchemaToTypeBox } from 'apcore-kit/core';
 import { ZodAdapter } from '../../src/schema/adapters/zod.adapter.js';
 import type { SchemaAdapter } from '../../src/schema/adapters/schema-adapter.interface.js';
 

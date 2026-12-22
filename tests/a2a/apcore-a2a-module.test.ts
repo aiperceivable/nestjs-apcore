@@ -5,10 +5,10 @@ import { ApcoreA2aService } from '../../src/a2a/apcore-a2a.service.js';
 import { APCORE_A2A_MODULE_OPTIONS } from '../../src/constants.js';
 
 // ---------------------------------------------------------------------------
-// Mock apcore-js and apcore-a2a
+// Mock apcore-kit/core and apcore-kit/a2a
 // ---------------------------------------------------------------------------
-vi.mock('apcore-js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('apcore-js')>();
+vi.mock('apcore-kit/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('apcore-kit/core')>();
   return {
     ...actual,
     Registry: vi.fn(function () { return {
@@ -19,7 +19,6 @@ vi.mock('apcore-js', async (importOriginal) => {
       list: vi.fn().mockReturnValue([]),
       getDefinition: vi.fn(),
       on: vi.fn(),
-      discover: vi.fn().mockResolvedValue(0),
       count: 0,
     }; }),
     Executor: vi.fn(function () { return {
@@ -28,11 +27,10 @@ vi.mock('apcore-js', async (importOriginal) => {
       stream: vi.fn(),
       validate: vi.fn(),
     }; }),
-    normalizeResult: vi.fn((v: unknown) => v),
   };
 });
 
-vi.mock('apcore-a2a', () => ({
+vi.mock('apcore-kit/a2a', () => ({
   serve: vi.fn(),
   asyncServe: vi.fn().mockResolvedValue({ use: vi.fn() }),
   JWTAuthenticator: vi.fn(),

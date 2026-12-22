@@ -23,7 +23,7 @@ export { ApcoreCliService } from './cli/apcore-cli.service.js';
 export { ApcoreA2aModule } from './a2a/apcore-a2a.module.js';
 export { ApcoreA2aService } from './a2a/apcore-a2a.service.js';
 
-// Re-export apcore-mcp helpers and types for convenience
+// Re-export apcore-kit/mcp helpers and types for convenience
 export {
   reportProgress,
   elicit,
@@ -37,7 +37,6 @@ export {
   MCP_ENV_PREFIX,
   MCP_DEFAULTS,
   // New value exports
-  toOpenaiTools,
   MCPServerFactory,
   MCPServer,
   ExecutionRouter,
@@ -53,7 +52,6 @@ export {
   StorageBackedApprovalHandler,
   InMemoryApprovalStore,
   AnnotationMapper,
-  OpenAIConverter,
   installObservability,
   parseTraceparent,
   buildTraceparent,
@@ -67,7 +65,7 @@ export {
   SchemaConverter as McpSchemaConverter,
   ErrorMapper as McpErrorMapper,
   ModuleIDNormalizer,
-} from 'apcore-mcp';
+} from 'apcore-kit/mcp';
 export type {
   BridgeContext,
   OpenAIToolDef,
@@ -79,7 +77,6 @@ export type {
   APCoreMCPOptions,
   APCoreMCPServeOptions,
   APCoreMCPAsyncServeOptions,
-  ToOpenaiToolsOptions,
   // New type exports
   CallResult,
   HandleCallExtra,
@@ -94,14 +91,14 @@ export type {
   ConvertRegistryOptions,
   BuildToolsOptions,
   UsageExporter,
-} from 'apcore-mcp';
+} from 'apcore-kit/mcp';
 
-// Re-export apcore-mcp auth utilities
-export { JWTAuthenticator, getCurrentIdentity, identityStorage } from 'apcore-mcp';
-export type { Authenticator, ClaimMapping, JWTAuthenticatorOptions } from 'apcore-mcp';
+// Re-export apcore-kit/mcp auth utilities
+export { JWTAuthenticator, getCurrentIdentity, identityStorage } from 'apcore-kit/mcp';
+export type { Authenticator, ClaimMapping, JWTAuthenticatorOptions } from 'apcore-kit/mcp';
 
 // ---------------------------------------------------------------------------
-// Toolkit (scanner & schema extraction from apcore-toolkit)
+// Toolkit (scanner & schema extraction from apcore-kit/toolkit)
 // ---------------------------------------------------------------------------
 export {
   BaseScanner,
@@ -152,7 +149,7 @@ export {
   HTTPProxyRegistryWriter,
   HTTPProxyRegistryWriterError,
   InvalidFormatError,
-} from 'apcore-toolkit';
+} from 'apcore-kit/toolkit';
 export type {
   ScannedModule,
   AIEnhancerOptions,
@@ -174,10 +171,10 @@ export type {
   BindingLoadOptions,
   HTTPProxyRegistryWriterOptions,
   ProxyRegistry,
-} from 'apcore-toolkit';
+} from 'apcore-kit/toolkit';
 
 // ---------------------------------------------------------------------------
-// CLI utilities (from apcore-cli)
+// CLI utilities (from apcore-kit/cli)
 // ---------------------------------------------------------------------------
 export {
   createCli,
@@ -245,7 +242,7 @@ export {
   setLogLevel,
   getLogLevel,
   resolveRefs,
-} from 'apcore-cli';
+} from 'apcore-kit/cli';
 export type {
   OptionConfig,
   ExitCode,
@@ -254,17 +251,23 @@ export type {
   ApplyToolkitIntegrationOptions,
   ApcliConfig,
   ApcliMode,
-} from 'apcore-cli';
+} from 'apcore-kit/cli';
 
 // ---------------------------------------------------------------------------
-// A2A utilities (from apcore-a2a)
+// A2A utilities (from apcore-kit/a2a)
 // ---------------------------------------------------------------------------
-export { serve as serveA2A, asyncServe as asyncServeA2A } from 'apcore-a2a';
-export { JWTAuthenticator as A2AJWTAuthenticator } from 'apcore-a2a';
-export type { Authenticator as A2AAuthenticator, ClaimMapping as A2AClaimMapping } from 'apcore-a2a';
+export { serve as serveA2A, asyncServe as asyncServeA2A } from 'apcore-kit/a2a';
+export { JWTAuthenticator as A2AJWTAuthenticator } from 'apcore-kit/a2a';
+export type { Authenticator as A2AAuthenticator, ClaimMapping as A2AClaimMapping } from 'apcore-kit/a2a';
 // New A2A value exports
 export {
   A2AClient,
+  A2AClientError,
+  A2AConnectionError,
+  A2ADiscoveryError,
+  A2AServerError,
+  TaskNotCancelableError,
+  TaskNotFoundError,
   AgentCardBuilder,
   SkillMapper,
   PartConverter,
@@ -275,11 +278,9 @@ export {
   getAuthIdentity,
   SchemaConverter as A2ASchemaConverter,
   ErrorMapper as A2AErrorMapper,
-} from 'apcore-a2a';
-// Note: AgentCardFetcher and A2A client error classes (A2AClientError, A2AConnectionError,
-// A2ADiscoveryError, A2AServerError, TaskNotCancelableError, TaskNotFoundError) are only
-// available from the internal apcore-a2a/client sub-module which is not exposed in the
-// package exports map. They are intentionally not re-exported here.
+} from 'apcore-kit/a2a';
+// AgentCardFetcher and the A2A client error classes are re-exported from apcore-kit/a2a
+// below; internal client sub-module paths are not part of the package exports map.
 
 // ---------------------------------------------------------------------------
 // Decorators

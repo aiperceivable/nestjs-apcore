@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { Global, Module, Injectable, Inject } from '@nestjs/common';
-import type { Executor, Registry } from 'apcore-js';
+import type { Executor, Registry } from 'apcore-kit/core';
 import { ApcoreMcpModule } from '../../src/mcp/apcore-mcp.module.js';
 import { ApcoreMcpService } from '../../src/mcp/apcore-mcp.service.js';
 import { ApcoreRegistryService } from '../../src/core/apcore-registry.service.js';
@@ -9,10 +9,14 @@ import { APCORE_MCP_MODULE_OPTIONS } from '../../src/constants.js';
 import type { ApcoreMcpModuleOptions } from '../../src/types.js';
 
 // ---------------------------------------------------------------------------
-// Mock apcore-mcp so no real MCP server is started
+// Mock apcore-kit/mcp so no real MCP server is started
 // ---------------------------------------------------------------------------
-vi.mock('apcore-mcp', () => ({
+vi.mock('apcore-kit/mcp', () => ({
   serve: vi.fn().mockResolvedValue(undefined),
+  asyncServe: vi.fn().mockResolvedValue({ handler: vi.fn(), close: vi.fn() }),
+}));
+
+vi.mock('apcore-kit/mcp/openai', () => ({
   toOpenaiTools: vi.fn().mockReturnValue([]),
 }));
 
@@ -28,7 +32,6 @@ function createMockRegistryService(): ApcoreRegistryService {
     list: vi.fn().mockReturnValue([]),
     getDefinition: vi.fn(),
     on: vi.fn(),
-    discover: vi.fn().mockResolvedValue(0),
     count: 0,
   } as unknown as Registry;
 

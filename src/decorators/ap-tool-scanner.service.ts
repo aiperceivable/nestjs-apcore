@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { ModulesContainer } from '@nestjs/core';
-import { BaseScanner, createScannedModule, enrichSchemaDescriptions } from 'apcore-toolkit';
+import { BaseScanner, createScannedModule, enrichSchemaDescriptions } from 'apcore-kit/toolkit';
 
 /** Normalize a raw execute result to a plain Record<string, unknown>. */
 function normalizeResult(raw: unknown): Record<string, unknown> {
@@ -8,7 +8,7 @@ function normalizeResult(raw: unknown): Record<string, unknown> {
   if (typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
   return { result: raw };
 }
-import type { ScannedModule } from 'apcore-toolkit';
+import type { ScannedModule } from 'apcore-kit/toolkit';
 import { ApcoreRegistryService } from '../core/apcore-registry.service.js';
 import { SchemaExtractor } from '../schema/schema-extractor.service.js';
 import {
@@ -68,7 +68,7 @@ export interface ScanOptions {
  * NestJS service that auto-discovers and registers `@ApTool` decorated
  * methods at module initialization time.
  *
- * Extends apcore-toolkit's {@link BaseScanner} to leverage shared scanning
+ * Extends apcore-kit/toolkit's {@link BaseScanner} to leverage shared scanning
  * utilities (filterModules, deduplicateIds, extractDocstring,
  * enrichSchemaDescriptions) and produce standardised {@link ScannedModule}
  * intermediates before registration.
@@ -110,7 +110,7 @@ export class ApToolScannerService extends BaseScanner implements OnModuleInit {
   /**
    * Scan all NestJS providers for @ApTool decorated methods.
    *
-   * Returns ScannedModule[] (the apcore-toolkit standard intermediate)
+   * Returns ScannedModule[] (the apcore-kit/toolkit standard intermediate)
    * without registering — useful for inspection, filtering, or serialisation.
    *
    * Execute functions are stored in a parallel map accessible via

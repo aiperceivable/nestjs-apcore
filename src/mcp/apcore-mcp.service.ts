@@ -1,7 +1,9 @@
 import { Injectable, Inject } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import { serve, asyncServe, toOpenaiTools } from 'apcore-mcp';
-import type { OpenAIToolDef, AsyncServeApp, RegistryOrExecutor } from 'apcore-mcp';
+import { serve, asyncServe } from 'apcore-kit/mcp';
+import { toOpenaiTools } from 'apcore-kit/mcp/openai';
+import type { OpenAIToolDef, AsyncServeApp, RegistryOrExecutor } from 'apcore-kit/mcp';
+import type { ToOpenaiToolsOptions } from 'apcore-kit/mcp/openai';
 import { ApcoreRegistryService } from '../core/apcore-registry.service.js';
 import { ApcoreExecutorService } from '../core/apcore-executor.service.js';
 import { APCORE_MCP_MODULE_OPTIONS } from '../constants.js';
@@ -12,19 +14,19 @@ const SHARED_OPTION_KEYS = [
   'name', 'version', 'tags', 'prefix', 'validateInputs', 'logLevel',
   'metricsCollector', 'observability', 'authenticator', 'requireAuth',
   'exemptPaths', 'approvalHandler', 'approvalStore', 'approvalNotify',
-  'outputFormatter', 'outputFormat', 'redactOutput', 'trace', 'strategy',
+  'outputFormatter', 'outputFormat', 'redactOutput', 'trace', 'async',
+  'hostConfig', 'acl', 'governance',
 ] as const;
 
 /**
- * Module option names that differ from their apcore-mcp counterpart.
+ * Module option names that differ from their apcore-kit/mcp counterpart.
  *
- * `mcpMiddleware` / `mcpAcl` exist so the MCP-scoped surfaces do not collide
- * with the module-level `middleware` / `acl` options; apcore-mcp expects the
- * unprefixed names.
+ * The legacy `mcpMiddleware` option is replaced by `outcomeObservers`, which
+ * apcore-kit/mcp accepts under its `middleware` serve option (Step 11
+ * OutcomeObserver instances only).
  */
 const RENAMED_OPTION_KEYS = {
-  mcpMiddleware: 'middleware',
-  mcpAcl: 'acl',
+  outcomeObservers: 'middleware',
 } as const;
 
 /** Keys only used by serve() (transport-specific). */
@@ -37,9 +39,9 @@ const SERVE_ONLY_KEYS = [
 /**
  * NestJS service that manages the MCP (Model Context Protocol) server lifecycle.
  *
- * Wraps the `serve()`, `asyncServe()`, and `toOpenaiTools()` functions from
- * `apcore-mcp`, integrating them with NestJS lifecycle hooks for automatic
- * startup/shutdown.
+ * Wraps the `serve()` and `asyncServe()` functions from `apcore-kit/mcp` and
+ * `toOpenaiTools()` from `apcore-kit/mcp/openai`, integrating them with
+ * NestJS lifecycle hooks for automatic startup/shutdown.
  */
 @Injectable()
 export class ApcoreMcpService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -88,7 +90,7 @@ export class ApcoreMcpService implements OnApplicationBootstrap, OnModuleDestroy
       ...this.collectRenamedOptions(),
     };
 
-    await serve(this.executor.raw as unknown as RegistryOrExecutor, serveOptions);
+    await serve(this.resolveBackend(), serveOptions);
   }
 
   /**
@@ -114,7 +116,7 @@ export class ApcoreMcpService implements OnApplicationBootstrap, OnModuleDestroy
     if (options?.explorerPrefix !== undefined) asyncOptions.explorerPrefix = options.explorerPrefix;
     if (options?.allowExecute !== undefined) asyncOptions.allowExecute = options.allowExecute;
 
-    return asyncServe(this.executor.raw as unknown as RegistryOrExecutor, asyncOptions);
+    return asyncServe(this.resolveBackend(), asyncOptions);
   }
 
   /** Stops the MCP server. */
@@ -135,15 +137,10 @@ export class ApcoreMcpService implements OnApplicationBootstrap, OnModuleDestroy
   /**
    * Convert the registered tools to OpenAI-compatible tool definitions.
    *
-   * Delegates to `toOpenaiTools()` from `apcore-mcp`.
+   * Delegates to `toOpenaiTools()` from `apcore-kit/mcp/openai`.
    */
-  toOpenaiTools(options?: {
-    embedAnnotations?: boolean;
-    strict?: boolean;
-    tags?: string[];
-    prefix?: string;
-  }): OpenAIToolDef[] {
-    return toOpenaiTools(this.executor.raw as unknown as RegistryOrExecutor, options);
+  toOpenaiTools(options?: ToOpenaiToolsOptions): OpenAIToolDef[] {
+    return toOpenaiTools(this.resolveBackend(), options);
   }
 
   // -----------------------------------------------------------------------
@@ -192,7 +189,22 @@ export class ApcoreMcpService implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   /**
-   * Collect options whose module-level name differs from the apcore-mcp name.
+   * Select the backend passed to apcore-kit/mcp.
+   *
+   * A registry backend with explicit `governance` (or `acl`) lets the Kit
+   * compile a governed BoundEntry for authenticated HTTP/SSE serving. Without
+   * those options the prebuilt governed Executor is passed directly, which is
+   * supported for stdio and other local surfaces.
+   */
+  private resolveBackend(): RegistryOrExecutor {
+    if (this.options.governance !== undefined || this.options.acl !== undefined) {
+      return this.registry.raw as unknown as RegistryOrExecutor;
+    }
+    return this.executor.raw as unknown as RegistryOrExecutor;
+  }
+
+  /**
+   * Collect options whose module-level name differs from the apcore-kit/mcp name.
    */
   private collectRenamedOptions(): Record<string, unknown> {
     const result: Record<string, unknown> = {};

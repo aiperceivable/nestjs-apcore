@@ -1,5 +1,5 @@
 import { scannedModuleToFunctionModule, toModuleAnnotations } from '../../src/utils/module-factory.js';
-import { createScannedModule } from 'apcore-toolkit';
+import { createScannedModule } from 'apcore-kit/toolkit';
 
 // ---------------------------------------------------------------------------
 // toModuleAnnotations()

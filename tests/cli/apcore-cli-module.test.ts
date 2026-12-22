@@ -5,10 +5,10 @@ import { ApcoreCliService } from '../../src/cli/apcore-cli.service.js';
 import { APCORE_CLI_MODULE_OPTIONS } from '../../src/constants.js';
 
 // ---------------------------------------------------------------------------
-// Mock apcore-js and apcore-cli
+// Mock apcore-kit/core and apcore-kit/cli
 // ---------------------------------------------------------------------------
-vi.mock('apcore-js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('apcore-js')>();
+vi.mock('apcore-kit/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('apcore-kit/core')>();
   return {
     ...actual,
     Registry: vi.fn(function () { return {
@@ -19,7 +19,6 @@ vi.mock('apcore-js', async (importOriginal) => {
       list: vi.fn().mockReturnValue([]),
       getDefinition: vi.fn(),
       on: vi.fn(),
-      discover: vi.fn().mockResolvedValue(0),
       count: 0,
     }; }),
     Executor: vi.fn(function () { return {
@@ -28,15 +27,13 @@ vi.mock('apcore-js', async (importOriginal) => {
       stream: vi.fn(),
       validate: vi.fn(),
     }; }),
-    normalizeResult: vi.fn((v: unknown) => v),
   };
 });
 
-vi.mock('apcore-cli', () => ({
+vi.mock('apcore-kit/cli', () => ({
   createCli: vi.fn().mockReturnValue({ name: () => 'apcore-cli' }),
   setDocsUrl: vi.fn(),
   setVerboseHelp: vi.fn(),
-  buildProgramManPage: vi.fn().mockReturnValue(''),
   configureManHelp: vi.fn(),
 }));
 

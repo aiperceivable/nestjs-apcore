@@ -1,5 +1,5 @@
-import type { Executor } from 'apcore-js';
-import type { Context } from 'apcore-js';
+import type { Executor } from 'apcore-kit/core';
+import type { Context } from 'apcore-kit/core';
 import { ApcoreExecutorService } from '../../src/core/apcore-executor.service.js';
 
 // ---------------------------------------------------------------------------

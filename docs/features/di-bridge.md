@@ -9,10 +9,12 @@ Two complementary mechanisms for registering existing NestJS service methods as 
 
 Both paths produce `FunctionModule` instances and register them in the same `ApcoreRegistryService` used by `@ApTool` decorated methods.
 
+> **Governance note:** an annotation with `destructive: true` requires an `ApprovalHandler` on the governed Executor (Core 0.35 `ExecutionPolicy.gate_destructive` defaults to `true`).
+
 ## Dependencies
 
 - [MCP Server Integration](mcp-server-integration.md) — `ApcoreRegistryService`
-- `apcore-js` — `FunctionModule`
+- `apcore-kit/core` — `FunctionModule`
 - `js-yaml` — YAML parsing (for `ApBindingLoader`)
 
 ## Programmatic API

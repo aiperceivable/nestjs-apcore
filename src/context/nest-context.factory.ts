@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Context, TraceContext, createIdentity } from 'apcore-js';
-import type { Identity, TraceParent } from 'apcore-js';
+import { Context, TraceContext, createIdentity } from 'apcore-kit/core';
+import type { Identity, TraceParent } from 'apcore-kit/core';
 
 /** Minimal request shape required by NestContextFactory (Express and Fastify compatible). */
 export interface NestRequest {

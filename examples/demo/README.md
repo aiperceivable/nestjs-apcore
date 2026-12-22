@@ -8,12 +8,12 @@ A NestJS application showcasing how **nestjs-apcore** turns standard NestJS serv
 
 ```bash
 # From the nestjs-apcore repo root
-npm install
-npm run build
+pnpm install
+pnpm build
 
 cd examples/demo
-npm install
-npx tsx src/main.ts
+pnpm install
+pnpm exec tsx src/main.ts
 ```
 
 - MCP Explorer: http://localhost:8000/explorer/
@@ -116,7 +116,7 @@ examples/demo/
 
 ## JWT Authentication
 
-JWT auth is optional — controlled by the `JWT_SECRET` environment variable. When set, all `/mcp` requests require a valid Bearer token. The Explorer UI (`/explorer/`) and `/health` endpoint are always exempt.
+APCore 0.35 governed HTTP MCP serving requires an authenticated transport, so all `/mcp` requests require a valid Bearer token. Set `JWT_SECRET` outside local demos; the demo falls back to a development-only secret when it is unset. The Explorer UI (`/explorer/`) and `/health` endpoint are always exempt.
 
 ### Enable JWT
 

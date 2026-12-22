@@ -8,7 +8,7 @@ import {
   Param,
   Req,
 } from '@nestjs/common';
-import { ACLDeniedError } from 'apcore-js';
+import { ACLDeniedError } from 'apcore-kit/core';
 import { ApcoreExecutorService, NestContextFactory } from 'nestjs-apcore';
 
 interface HeadersReq {

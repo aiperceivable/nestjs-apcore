@@ -1,7 +1,9 @@
 import { Global, Module } from '@nestjs/common';
 import type { DynamicModule, InjectionToken } from '@nestjs/common';
-import { Registry, Executor } from 'apcore-js';
-import type { ACL, Middleware } from 'apcore-js';
+import { InvalidInputError, Registry, Executor } from 'apcore-kit/core';
+import type { Authorizer } from 'apcore-kit/core';
+import { ACL, ACLAuthorizer } from 'apcore-kit/config';
+import type { ACLOptions } from 'apcore-kit/config';
 import { ApcoreRegistryService } from './apcore-registry.service.js';
 import { ApcoreExecutorService } from './apcore-executor.service.js';
 import { ApToolScannerService } from '../decorators/ap-tool-scanner.service.js';
@@ -13,6 +15,67 @@ import type {
   ApcoreModuleOptions,
   ApcoreModuleAsyncOptions,
 } from '../types.js';
+
+function isAuthorizer(value: unknown): value is Authorizer {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    typeof (value as Authorizer).authorize === 'function' &&
+    typeof (value as Authorizer).checkVisibility === 'function'
+  );
+}
+
+/**
+ * Reject the retired `middleware` option with an explicit migration error.
+ */
+function assertNoRetiredOptions(options: ApcoreModuleOptions): void {
+  const legacy = options as unknown as Record<string, unknown>;
+  if (legacy['middleware'] !== undefined) {
+    throw new InvalidInputError(
+      "The 'middleware' option was removed in APCore Kit 0.3. Use 'outcomeObservers', " +
+        "'admissionGuards', 'resourceFactories', 'unitOfWorkFactory', or an Authorizer instead.",
+    );
+  }
+}
+
+function buildAuthorizer(
+  acl: ACL | ACLOptions | null | undefined,
+  authorizer: Authorizer | null | undefined,
+): Authorizer | null {
+  if (authorizer != null) return authorizer;
+  if (acl == null) return null;
+  if (isAuthorizer(acl)) return acl;
+  if (acl instanceof ACL) return new ACLAuthorizer(acl);
+  return new ACLAuthorizer(new ACL(acl));
+}
+
+function buildRegistry(options: ApcoreModuleOptions): Registry {
+  if (options.registry) return options.registry;
+  return new Registry();
+}
+
+function buildExecutor(
+  registry: Registry,
+  options: ApcoreModuleOptions,
+): Executor {
+  assertNoRetiredOptions(options);
+  const authorizer = buildAuthorizer(options.acl, options.authorizer);
+  const auditSink = options.auditSink ?? null;
+  return new Executor({
+    registry,
+    authorizer,
+    auditSink,
+    auditFailurePolicy: options.auditFailurePolicy,
+    approvalHandler: options.approvalHandler ?? null,
+    clock: options.clock ?? null,
+    admissionGuards: options.admissionGuards,
+    resourceFactories: options.resourceFactories,
+    unitOfWorkFactory: options.unitOfWorkFactory ?? null,
+    outcomeObservers: options.outcomeObservers,
+    localZeroConfig: options.localZeroConfig ?? authorizer === null,
+    auditDisabled: options.auditDisabled ?? auditSink === null,
+  });
+}
 
 /**
  * Main NestJS dynamic module for the apcore ecosystem.
@@ -35,17 +98,12 @@ export class ApcoreModule {
    * the raw options token.
    */
   static forRoot(options: ApcoreModuleOptions = {}): DynamicModule {
-    const registry = new Registry({
+    const registry = buildRegistry(options);
+    const executor = buildExecutor(registry, options);
+
+    const registryService = new ApcoreRegistryService(registry, {
       extensionsDir: options.extensionsDir ?? null,
     });
-
-    const executor = new Executor({
-      registry,
-      acl: (options.acl as ACL | null) ?? null,
-      middlewares: (options.middleware as Middleware[]) ?? null,
-    });
-
-    const registryService = new ApcoreRegistryService(registry);
     const executorService = new ApcoreExecutorService(executor);
 
     const imports: any[] = [];
@@ -107,10 +165,10 @@ export class ApcoreModule {
         {
           provide: ApcoreRegistryService,
           useFactory: (opts: ApcoreModuleOptions) => {
-            const registry = new Registry({
+            const registry = buildRegistry(opts);
+            return new ApcoreRegistryService(registry, {
               extensionsDir: opts.extensionsDir ?? null,
             });
-            return new ApcoreRegistryService(registry);
           },
           inject: [APCORE_MODULE_OPTIONS],
         },
@@ -120,11 +178,7 @@ export class ApcoreModule {
             opts: ApcoreModuleOptions,
             registryService: ApcoreRegistryService,
           ) => {
-            const executor = new Executor({
-              registry: registryService.raw,
-              acl: (opts.acl as ACL | null) ?? null,
-              middlewares: (opts.middleware as Middleware[]) ?? null,
-            });
+            const executor = buildExecutor(registryService.raw, opts);
             return new ApcoreExecutorService(executor);
           },
           inject: [APCORE_MODULE_OPTIONS, ApcoreRegistryService],

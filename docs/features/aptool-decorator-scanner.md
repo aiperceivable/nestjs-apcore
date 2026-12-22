@@ -10,7 +10,7 @@ Decorator system that marks NestJS service methods as apcore tools, plus `ApTool
 
 - [MCP Server Integration](mcp-server-integration.md) — `ApcoreRegistryService`
 - [Schema Extraction](schema-extraction.md) — `SchemaExtractor` for converting schemas
-- `apcore-js` — `FunctionModule`
+- `apcore-kit/core` — `FunctionModule`
 - `reflect-metadata` — decorator metadata storage
 - NestJS `ModulesContainer` — provider discovery
 
@@ -38,7 +38,7 @@ Method decorator. Marks a method as an apcore tool. Can be placed on any method 
 | Field | Type | Description |
 |---|---|---|
 | `readonly` | `boolean` | Tool only reads data, no side effects. |
-| `destructive` | `boolean` | Tool performs destructive/irreversible operations. |
+| `destructive` | `boolean` | Tool performs destructive/irreversible operations. Core 0.35 gates destructive tools behind an `ApprovalHandler` unless `ExecutionPolicy.gate_destructive` is disabled. |
 | `idempotent` | `boolean` | Repeated calls with same input produce same result. |
 | `requiresApproval` | `boolean` | Tool should prompt for confirmation before executing. |
 | `openWorld` | `boolean` | Tool interacts with external systems. |
@@ -251,7 +251,7 @@ That's it — `ApToolScannerService` is included automatically by `ApcoreModule`
 ## Out of Scope
 
 - Schema inference from TypeScript method parameter types (requires type information unavailable at runtime)
-- Method-level Guards/Pipes/Interceptors mapping to apcore ACL/middleware
+- Method-level Guards/Pipes/Interceptors mapping to apcore ACL (`Authorizer`) / typed step extensions (`admissionGuards`, `outcomeObservers`)
 - Hot module replacement for decorator changes during development
 - Dynamic provider scanning after module init
 - Decorators for apcore Resources or Prompts (tools only)

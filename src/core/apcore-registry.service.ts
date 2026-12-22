@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import type { Registry } from 'apcore-js';
+import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import type { Registry } from 'apcore-kit/core';
 
 /** Normalize a raw execute result to a plain Record<string, unknown>. */
 function normalizeResult(raw: unknown): Record<string, unknown> {
@@ -7,9 +9,9 @@ function normalizeResult(raw: unknown): Record<string, unknown> {
   if (typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
   return { result: raw };
 }
-import type { ModuleDescriptor } from 'apcore-js';
-import { createScannedModule, moduleToDict, modulesToDicts } from 'apcore-toolkit';
-import type { ScannedModule } from 'apcore-toolkit';
+import type { ModuleDescriptor } from 'apcore-kit/core';
+import { createScannedModule, moduleToDict, modulesToDicts } from 'apcore-kit/toolkit';
+import type { ScannedModule } from 'apcore-kit/toolkit';
 import type { RegisterMethodOptions, RegisterServiceOptions } from '../types.js';
 import {
   normalizeClassName,
@@ -45,18 +47,25 @@ function getAllMethodNames(instance: object): string[] {
 }
 
 /**
- * NestJS-injectable service that wraps an upstream apcore-js Registry,
+ * NestJS-injectable service that wraps an upstream Core Registry,
  * delegating core operations and adding convenience methods for
- * registering NestJS service methods via apcore-toolkit's ScannedModule
+ * registering NestJS service methods via apcore-kit/toolkit's ScannedModule
  * intermediate representation.
  */
 @Injectable()
 export class ApcoreRegistryService {
-  constructor(private readonly registry: Registry) {}
+  private readonly extensionsDir: string | null;
+
+  constructor(
+    private readonly registry: Registry,
+    options: { extensionsDir?: string | null } = {},
+  ) {
+    this.extensionsDir = options.extensionsDir ?? null;
+  }
 
   // ---- raw access ----
 
-  /** Return the underlying apcore-js Registry instance. */
+  /** Return the underlying Core Registry instance. */
   get raw(): Registry {
     return this.registry;
   }
@@ -94,15 +103,49 @@ export class ApcoreRegistryService {
     this.registry.on(event, callback);
   }
 
-  discover(): Promise<number> {
-    return this.registry.discover();
+  /**
+   * Explicitly load modules from `extensionsDir` into the Registry.
+   *
+   * Core 0.35 removed implicit `Registry.discover()`; Kit discovery lives in
+   * `apcore-kit/toolkit`. This compatibility helper scans the configured
+   * directory, dynamically imports each module file, and registers its default
+   * (or named `module`) export. Returns the number of newly registered modules.
+   */
+  async discover(): Promise<number> {
+    if (!this.extensionsDir || !existsSync(this.extensionsDir)) return 0;
+    const { scanExtensions } = await import('apcore-kit/toolkit');
+    const entries = scanExtensions(this.extensionsDir);
+    let count = 0;
+    for (const entry of entries) {
+      if (this.registry.has(entry.moduleId)) continue;
+      try {
+        const imported = (await import(/* @vite-ignore */ pathToFileURL(entry.filePath).href)) as Record<string, unknown>;
+        const candidate = (imported['default'] ?? imported['module']) as
+          | Record<string, unknown>
+          | undefined;
+        if (
+          candidate === undefined ||
+          candidate === null ||
+          typeof candidate !== 'object' ||
+          typeof candidate['execute'] !== 'function'
+        ) {
+          continue;
+        }
+        await this.registry.register(entry.moduleId, candidate);
+        count += 1;
+      } catch {
+        // Discovery is best-effort per file: one bad module must not abort
+        // registration of the remaining candidates.
+      }
+    }
+    return count;
   }
 
   get count(): number {
     return this.registry.count;
   }
 
-  // ---- serialisation helpers (via apcore-toolkit) ----
+  // ---- serialisation helpers (via apcore-kit/toolkit) ----
 
   /**
    * Convert a registered module's descriptor to a toolkit ScannedModule.
@@ -129,7 +172,7 @@ export class ApcoreRegistryService {
 
   /**
    * Serialise a registered module to a plain snake_case dictionary
-   * via apcore-toolkit's `moduleToDict()`.
+   * via apcore-kit/toolkit's `moduleToDict()`.
    *
    * Returns `null` if the module is not found.
    */
@@ -141,7 +184,7 @@ export class ApcoreRegistryService {
 
   /**
    * Serialise all registered modules (optionally filtered by tags/prefix)
-   * to an array of snake_case dictionaries via apcore-toolkit.
+   * to an array of snake_case dictionaries via apcore-kit/toolkit.
    */
   toDicts(options?: { tags?: string[]; prefix?: string }): Record<string, unknown>[] {
     const ids = this.registry.list(options);
@@ -201,7 +244,7 @@ export class ApcoreRegistryService {
       examples: examples ?? [],
     });
 
-    // Bound execute function using normalizeResult from apcore-js
+    // Bound execute function using local normalizeResult
     const execute = async (inputs: Record<string, unknown>) => {
       const raw = await (fn as Function).call(instance, inputs);
       return normalizeResult(raw);

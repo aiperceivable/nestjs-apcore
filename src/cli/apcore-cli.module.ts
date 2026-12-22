@@ -9,7 +9,7 @@ import type {
 } from '../types.js';
 
 /**
- * NestJS dynamic module for apcore-cli integration.
+ * NestJS dynamic module for apcore-kit/cli integration.
  *
  * Provides {@link ApcoreCliService} for building Commander programs, generating
  * man pages, and configuring `--help --man` / `--help --verbose` support.

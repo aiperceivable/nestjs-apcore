@@ -1,5 +1,5 @@
 import { ApcoreRegistryService } from '../../src/core/apcore-registry.service.js';
-import type { Registry } from 'apcore-js';
+import type { Registry } from 'apcore-kit/core';
 // ---------------------------------------------------------------------------
 // Mock Registry factory
 // ---------------------------------------------------------------------------
@@ -13,7 +13,6 @@ function createMockRegistry(): Registry {
     list: vi.fn().mockReturnValue(['mod.a', 'mod.b']),
     getDefinition: vi.fn().mockReturnValue({ id: 'mod.a' }),
     on: vi.fn(),
-    discover: vi.fn().mockResolvedValue(3),
     get count() {
       return 5;
     },
@@ -105,10 +104,15 @@ describe('ApcoreRegistryService', () => {
   });
 
   describe('discover()', () => {
-    it('delegates and returns count', async () => {
+    it('returns 0 when no extensionsDir was configured', async () => {
       const result = await service.discover();
-      expect(mockRegistry.discover).toHaveBeenCalled();
-      expect(result).toBe(3);
+      expect(result).toBe(0);
+    });
+
+    it('returns 0 when the configured extensionsDir does not exist', async () => {
+      const svc = new ApcoreRegistryService(mockRegistry, { extensionsDir: '/nonexistent/extensions-dir' });
+      const result = await svc.discover();
+      expect(result).toBe(0);
     });
   });
 

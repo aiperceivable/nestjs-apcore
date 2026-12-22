@@ -1,19 +1,19 @@
-import type { Registry } from 'apcore-js';
+import type { Registry } from 'apcore-kit/core';
 import { ApcoreRegistryService } from '../../src/core/apcore-registry.service.js';
 import { ApcoreCliService } from '../../src/cli/apcore-cli.service.js';
 import type { ApcoreCliModuleOptions } from '../../src/types.js';
 
 // ---------------------------------------------------------------------------
-// Mock apcore-cli
+// Mock apcore-kit/cli
 // ---------------------------------------------------------------------------
-vi.mock('apcore-cli', () => ({
+vi.mock('apcore-kit/cli', () => ({
   createCli: vi.fn().mockReturnValue({ name: () => 'test-cli', parse: vi.fn() }),
   setDocsUrl: vi.fn(),
   setVerboseHelp: vi.fn(),
   configureManHelp: vi.fn(),
 }));
 
-import { createCli, setDocsUrl, setVerboseHelp, configureManHelp } from 'apcore-cli';
+import { createCli, setDocsUrl, setVerboseHelp, configureManHelp } from 'apcore-kit/cli';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -27,7 +27,6 @@ function createMockRegistryService(): ApcoreRegistryService {
     has: vi.fn(),
     getDefinition: vi.fn(),
     on: vi.fn(),
-    discover: vi.fn(),
     count: 2,
   } as unknown as Registry;
 

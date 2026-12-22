@@ -23,7 +23,6 @@ const { mockRegistry, MockRegistry, MockExecutor } = vi.hoisted(
       list: vi.fn().mockReturnValue([]),
       getDefinition: vi.fn(),
       on: vi.fn(),
-      discover: vi.fn().mockResolvedValue(0),
       count: 0,
       moduleIds: [],
     };
@@ -48,10 +47,14 @@ const { mockRegistry, MockRegistry, MockExecutor } = vi.hoisted(
   },
 );
 
-vi.mock('apcore-js', () => ({
-  Registry: MockRegistry,
-  Executor: MockExecutor,
-}));
+vi.mock('apcore-kit/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('apcore-kit/core')>();
+  return {
+    ...actual,
+    Registry: MockRegistry,
+    Executor: MockExecutor,
+  };
+});
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -82,7 +85,6 @@ describe('ApcoreModule', () => {
       const opts: ApcoreModuleOptions = {
         extensionsDir: '/tmp/ext',
         acl: null,
-        middleware: [],
       };
 
       const module = await Test.createTestingModule({
@@ -93,26 +95,29 @@ describe('ApcoreModule', () => {
       expect(injectedOpts).toEqual(opts);
     });
 
-    it('creates upstream Registry with extensionsDir from options', async () => {
+    it('creates upstream Registry', async () => {
       await Test.createTestingModule({
         imports: [ApcoreModule.forRoot({ extensionsDir: '/my/dir' })],
       }).compile();
 
-      expect(MockRegistry).toHaveBeenCalledWith(
-        expect.objectContaining({ extensionsDir: '/my/dir' }),
-      );
+      expect(MockRegistry).toHaveBeenCalledWith();
     });
 
-    it('creates upstream Executor with registry and options', async () => {
-      const acl = { check: vi.fn() };
-      const mw = [{ name: 'logger' }];
+    it('creates governed Executor with registry, authorizer, and audit options', async () => {
+      const authorizer = {
+        authorize: vi.fn(),
+        checkVisibility: vi.fn(),
+      };
+      const auditSink = { record: vi.fn() };
+      const observer = { observe: vi.fn() };
 
       await Test.createTestingModule({
         imports: [
           ApcoreModule.forRoot({
             extensionsDir: '/tmp',
-            acl,
-            middleware: mw,
+            authorizer,
+            auditSink,
+            outcomeObservers: [observer],
           }),
         ],
       }).compile();
@@ -120,10 +125,32 @@ describe('ApcoreModule', () => {
       expect(MockExecutor).toHaveBeenCalledWith(
         expect.objectContaining({
           registry: mockRegistry,
-          acl,
-          middlewares: mw,
+          authorizer,
+          auditSink,
+          outcomeObservers: [observer],
+          localZeroConfig: false,
+          auditDisabled: false,
         }),
       );
+    });
+
+    it('wraps a Kit ACL in ACLAuthorizer', async () => {
+      const { ACL, ACLAuthorizer } = await import('apcore-kit/config');
+      const acl = new ACL({ rules: [], defaultEffect: 'allow' });
+
+      await Test.createTestingModule({
+        imports: [ApcoreModule.forRoot({ acl })],
+      }).compile();
+
+      const options = (MockExecutor as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+      expect(options.authorizer).toBeInstanceOf(ACLAuthorizer);
+      expect(options.authorizer.acl).toBe(acl);
+    });
+
+    it('rejects the retired middleware option', async () => {
+      expect(() =>
+        ApcoreModule.forRoot({ middleware: [] } as unknown as ApcoreModuleOptions),
+      ).toThrow(/middleware.*removed/i);
     });
 
     it('returns instances of ApcoreRegistryService and ApcoreExecutorService', async () => {
@@ -246,35 +273,34 @@ describe('ApcoreModule', () => {
       const opts = module.get(APCORE_MODULE_OPTIONS);
       expect(opts).toEqual({ extensionsDir: '/injected/path' });
 
-      expect(MockRegistry).toHaveBeenCalledWith(
-        expect.objectContaining({ extensionsDir: '/injected/path' }),
-      );
+      expect(MockRegistry).toHaveBeenCalledWith();
     });
 
     it('creates upstream Registry and Executor with resolved async options', async () => {
-      const acl = { check: vi.fn() };
-      const mw = [{ name: 'auth' }];
+      const authorizer = {
+        authorize: vi.fn(),
+        checkVisibility: vi.fn(),
+      };
+      const auditSink = { record: vi.fn() };
 
       await Test.createTestingModule({
         imports: [
           ApcoreModule.forRootAsync({
             useFactory: async () => ({
               extensionsDir: '/async/dir',
-              acl,
-              middleware: mw,
+              authorizer,
+              auditSink,
             }),
           }),
         ],
       }).compile();
 
-      expect(MockRegistry).toHaveBeenCalledWith(
-        expect.objectContaining({ extensionsDir: '/async/dir' }),
-      );
+      expect(MockRegistry).toHaveBeenCalledWith();
       expect(MockExecutor).toHaveBeenCalledWith(
         expect.objectContaining({
           registry: mockRegistry,
-          acl,
-          middlewares: mw,
+          authorizer,
+          auditSink,
         }),
       );
     });
